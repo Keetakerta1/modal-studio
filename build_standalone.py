@@ -41,6 +41,15 @@ def main() -> None:
         "--hidden-import", "backend.server",
     ]
 
+    # Bundle assets (app icons) and attach platform-specific executable icon
+    assets_dir = root / "assets"
+    if assets_dir.exists():
+        cmd.extend(["--add-data", f"{assets_dir}{sep}assets"])
+        if os.name == "nt" and (assets_dir / "icon.ico").exists():
+            cmd.extend(["--icon", str(assets_dir / "icon.ico")])
+        elif sys.platform == "darwin" and (assets_dir / "icon.icns").exists():
+            cmd.extend(["--icon", str(assets_dir / "icon.icns")])
+
     # Use windowed (no console) mode on Windows by default for a clean Desktop App experience
     if os.name == "nt" and not args.console:
         cmd.append("--windowed")

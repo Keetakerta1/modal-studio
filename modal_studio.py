@@ -71,12 +71,59 @@ def _force_utf8_stdio() -> None:
                 pass
 
 
+def _resolve_asset_path(rel_path: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base / rel_path
+
+
+def _detect_window_geometry(webview_mod) -> tuple[int, int, bool]:
+    """Compute an auto-scaled window size based on the primary display's logical work area."""
+    screen_w, screen_h = 0, 0
+    try:
+        screens = getattr(webview_mod, "screens", None)
+        if screens:
+            s0 = screens[0]
+            screen_w = int(getattr(s0, "width", 0) or 0)
+            screen_h = int(getattr(s0, "height", 0) or 0)
+    except Exception:
+        pass
+
+    if (screen_w <= 0 or screen_h <= 0) and os.name == "nt":
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            screen_w = int(user32.GetSystemMetrics(0))
+            screen_h = int(user32.GetSystemMetrics(1))
+        except Exception:
+            pass
+
+    if screen_w <= 0 or screen_h <= 0:
+        return (1440, 900, False)
+
+    # On compact / high-DPI logical screens (< 1480px wide), start maximized so tables never clip
+    if screen_w < 1480 or screen_h < 860:
+        w = max(960, screen_w - 40)
+        h = max(640, screen_h - 80)
+        return (w, h, True)
+
+    w = min(int(screen_w * 0.90), 1640)
+    h = min(int(screen_h * 0.88), 1000)
+    return (w, h, False)
+
+
 def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) -> bool:
     """Launch a native Desktop App window using pywebview. Returns False if unavailable."""
     try:
         import webview  # type: ignore
     except Exception:
         return False
+
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ModalStudio.Desktop.App")
+        except Exception:
+            pass
 
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
@@ -90,16 +137,24 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     webview.settings["ALLOW_DOWNLOADS"] = True
 
+    win_w, win_h, start_maximized = _detect_window_geometry(webview)
+    icon_png = _resolve_asset_path("assets/icon.png")
+    start_kwargs = {"private_mode": False, "storage_path": str(storage_dir)}
+    if icon_png.exists() and sys.platform.startswith("linux"):
+        start_kwargs["icon"] = str(icon_png)
+
     try:
         webview.create_window(
             "Modal Studio",
             local_url,
-            width=1360,
-            height=860,
-            min_size=(960, 640),
+            width=win_w,
+            height=win_h,
+            min_size=(900, 600),
+            resizable=True,
+            maximized=start_maximized,
             background_color="#090d11",
         )
-        webview.start(private_mode=False, storage_path=str(storage_dir))
+        webview.start(**start_kwargs)
         return True
     except Exception as exc:
         append_log("DESKTOP_FALLBACK", f"pywebview failed ({exc}); falling back to browser mode")

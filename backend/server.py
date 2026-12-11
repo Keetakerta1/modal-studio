@@ -197,6 +197,14 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             self._send_static_file(WEB_DIR / "app.js", "application/javascript; charset=utf-8")
             return
 
+        if path == "/static/icon.png":
+            self._send_static_file(WEB_DIR / "icon.png", "image/png")
+            return
+
+        if path == "/favicon.ico":
+            self._send_static_file(WEB_DIR / "favicon.ico", "image/x-icon")
+            return
+
         if path == "/api/status":
             base = detect_modal_cmd()
             if not base:
