@@ -58,8 +58,20 @@ def _can_open_browser() -> bool:
     return True
 
 
+def _force_utf8_stdio() -> None:
+    os.environ.setdefault("PYTHONUTF8", "1")
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main() -> None:
     multiprocessing.freeze_support()
+    _force_utf8_stdio()
     if len(sys.argv) >= 2 and sys.argv[1] == "--modal-cli":
         sys.argv = ["modal"] + sys.argv[2:]
         from modal.__main__ import main as modal_main

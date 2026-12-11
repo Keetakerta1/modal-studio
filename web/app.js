@@ -1,5 +1,6 @@
 const state = {
   demoMode: false,
+  authenticated: false,
   env: "",
   apps: [],
   containers: [],
@@ -418,6 +419,9 @@ class TerminalBuffer {
       out.push(rawLine);
     }
     return out.join("\n");
+  }
+  toString() {
+    return this.toText();
   }
 }
 
@@ -839,6 +843,7 @@ async function loadStatus() {
   }
 
   const data = await api("/api/status");
+  state.authenticated = Boolean(data.installed && data.authenticated);
   if (!data.installed) {
     dot.className = "dot err";
     title.textContent = "Modal CLI Not Found";
@@ -1011,6 +1016,7 @@ function updateContainersUI() {
 let isLivePolling = false;
 async function refreshLiveFast(silent = true) {
   if (isLivePolling) return;
+  if (!state.demoMode && !state.authenticated) return;
   isLivePolling = true;
   try {
     if (state.demoMode) {
@@ -1912,7 +1918,7 @@ async function executeStopApp(appId) {
       tab.statusKind = "";
       tab.statusLabel = "⏹️ App Stopped";
       tab.buf.write(`\n[App ${appId} stopped on modal.com]\n`);
-      tab.rawText = tab.buf.toString();
+      tab.rawText = tab.buf.toText();
       if (tab.id === activeDeployTabId) {
         state.execAppStopped = true;
         state.execStream = null;
@@ -2389,7 +2395,7 @@ document.getElementById("btn-run-exec").addEventListener("click", () => {
 
   if (state.demoMode) {
     tab.buf.write(`✓ Initialized. View run at https://modal.com/apps/demo\n✓ Created objects.\n✓ Web endpoint => https://demo-app.modal.run\n`);
-    tab.rawText = tab.buf.toString();
+    tab.rawText = tab.buf.toText();
     tab.statusLabel = "✓ Finished (0)";
     if (tab.id === activeDeployTabId) renderActiveDeployTab();
     renderDeployTabs();
@@ -2413,7 +2419,7 @@ document.getElementById("btn-run-exec").addEventListener("click", () => {
   es.onmessage = (ev) => {
     const ch = parseSseChunk(ev.data);
     tab.buf.write(ch);
-    tab.rawText = tab.buf.toString();
+    tab.rawText = tab.buf.toText();
     const apMatch = stripAnsiJs(tab.rawText).match(/\b(ap-[A-Za-z0-9]+)\b/);
     if (apMatch && apMatch[1] !== tab.appId) {
       tab.appId = apMatch[1];
@@ -2436,7 +2442,7 @@ document.getElementById("btn-run-exec").addEventListener("click", () => {
     tab.statusKind = isOk ? "" : "error";
     tab.statusLabel = isOk ? "✓ Finished (0)" : `✗ ${ev.data}`;
     tab.buf.write(`\n--- Finished (${ev.data}) ---\n`);
-    tab.rawText = tab.buf.toString();
+    tab.rawText = tab.buf.toText();
     es.close();
     tab.stream = null;
     if (tab.id === activeDeployTabId) renderActiveDeployTab();
@@ -2464,14 +2470,14 @@ document.getElementById("btn-stop-exec").addEventListener("click", async () => {
     tab.stream = null;
     stopTabTimer(tab);
     tab.buf.write("\n[Stream stopped by user]\n");
-    tab.rawText = tab.buf.toString();
+    tab.rawText = tab.buf.toText();
   }
   const appId = tab.appId;
   if (appId && !tab.appStopped && !state.demoMode) {
     tab.statusKind = "running";
     tab.statusLabel = "Stopping app on Modal...";
     tab.buf.write(`[Stopping app ${appId} on modal.com...]\n`);
-    tab.rawText = tab.buf.toString();
+    tab.rawText = tab.buf.toText();
     if (tab.id === activeDeployTabId) renderActiveDeployTab();
     renderDeployTabs();
 
@@ -2485,13 +2491,13 @@ document.getElementById("btn-stop-exec").addEventListener("click", async () => {
       tab.statusKind = "";
       tab.statusLabel = "⏹️ App Stopped";
       tab.buf.write(`[App ${appId} stopped on modal.com]\n`);
-      tab.rawText = tab.buf.toString();
+      tab.rawText = tab.buf.toText();
       toast(`Stopped app ${appId} on Modal`);
     } else {
       tab.statusKind = "error";
       tab.statusLabel = "Stream Stopped (App still running)";
       tab.buf.write(`[Warning: Could not stop ${appId}: ${res.error || "unknown error"}]\n`);
-      tab.rawText = tab.buf.toString();
+      tab.rawText = tab.buf.toText();
       toast("Stream stopped, but remote app stop failed: " + (res.error || ""), "err");
     }
     if (tab.id === activeDeployTabId) renderActiveDeployTab();
