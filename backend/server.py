@@ -9,6 +9,7 @@ import shlex
 import signal
 import subprocess
 import threading
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
@@ -147,26 +148,35 @@ def _compute_volume_stats(name: str, vol_path: str, env_name: str = "") -> Dict[
             finfo["files"] += 1
             finfo["bytes"] += max(0, size_bytes)
 
-    try:
-        import modal  # type: ignore
-        vol = modal.Volume.from_name(name, environment_name=env_name or None)
-        entries = vol.listdir(norm_base, recursive=True)
-        for ent in entries:
-            etype = str(getattr(ent, "type", "")).upper()
-            is_dir = "DIRECTORY" in etype or getattr(ent, "type", None) == 2
-            epath = str(getattr(ent, "path", "") or "")
-            esize = int(getattr(ent, "size", 0) or 0)
-            _record_entry(epath, is_dir, 0 if is_dir else esize)
-        return {
-            "ok": True,
-            "path": norm_base,
-            "total_bytes": total_bytes,
-            "total_files": total_files,
-            "total_folders": total_folders,
-            "folders": folders,
-        }
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+    last_err = ""
+    for attempt in range(3):
+        total_bytes = 0
+        total_files = 0
+        total_folders = 0
+        folders = {}
+        try:
+            import modal  # type: ignore
+            vol = modal.Volume.from_name(name, environment_name=env_name or None)
+            entries = vol.listdir(norm_base, recursive=True)
+            for ent in entries:
+                etype = str(getattr(ent, "type", "")).upper()
+                is_dir = "DIRECTORY" in etype or getattr(ent, "type", None) == 2
+                epath = str(getattr(ent, "path", "") or "")
+                esize = int(getattr(ent, "size", 0) or 0)
+                _record_entry(epath, is_dir, 0 if is_dir else esize)
+            return {
+                "ok": True,
+                "path": norm_base,
+                "total_bytes": total_bytes,
+                "total_files": total_files,
+                "total_folders": total_folders,
+                "folders": folders,
+            }
+        except Exception as exc:
+            last_err = str(exc)
+            if attempt < 2:
+                time.sleep(0.45 * (attempt + 1))
+    return {"ok": False, "error": last_err}
 
 
 def get_active_run_commands() -> List[str]:
@@ -433,7 +443,7 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             results: Dict[str, Any] = {}
             total_bytes = 0
             total_files = 0
-            with ThreadPoolExecutor(max_workers=min(6, len(names))) as pool:
+            with ThreadPoolExecutor(max_workers=min(3, len(names))) as pool:
                 futs = {pool.submit(_compute_volume_stats, n, "/", env_name): n for n in names}
                 for fut, n in futs.items():
                     try:

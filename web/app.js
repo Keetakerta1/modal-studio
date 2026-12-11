@@ -1310,6 +1310,11 @@ async function loadVolumeStats(targetVol, targetPath) {
     if (res && res.ok) {
       if (!volFm.statsCache) volFm.statsCache = {};
       volFm.statsCache[cacheKey] = res;
+      if (targetPath === "/") {
+        if (!volFm.allSizes) volFm.allSizes = {};
+        volFm.allSizes[targetVol] = res;
+        renderVolumesSidebar();
+      }
       if (volFm.selectedVolume === targetVol && volFm.currentPath === targetPath) {
         volFm.stats = res;
         volFm.statsLoading = false;
@@ -1361,35 +1366,47 @@ function renderVolumeEntries() {
       </tr>
     </thead>
     <tbody>
-      ${sorted.map(e => `<tr>
-        <td>
-          <span class="vol-entry-link ${e.is_dir ? "is-dir" : ""}" ${e.is_dir ? `onclick="selectVolume('${escapeHtml(volFm.selectedVolume)}', '${escapeHtml(e.path)}')"` : ""}>
-            <span>${fileIconFor(e.name, e.is_dir)}</span>
-            <span class="mono">${escapeHtml(e.name)}</span>
-          </span>
-        </td>
-        <td class="mono" style="color:var(--text-secondary);">${(() => {
+      ${sorted.map(e => {
+        const rawMod = String(e.modified || "—");
+        const shortMod = rawMod.replace(/^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})(?::\d{2})?.*$/, "$1");
+        const sizeDisplay = (() => {
           if (!e.is_dir) return formatSizeSmart(e.size);
           const fMap = volFm.stats && volFm.stats.ok ? (volFm.stats.folders || {}) : null;
           const fInfo = fMap ? fMap[e.path] : null;
           if (fInfo) {
-            if (fInfo.files === 0 && fInfo.folders === 0) return "Empty folder";
+            if (fInfo.files === 0 && fInfo.folders === 0) return "Empty";
             const parts = [];
-            if (fInfo.files > 0) parts.push(`${fInfo.files} file${fInfo.files === 1 ? "" : "s"}`);
-            if (fInfo.folders > 0) parts.push(`${fInfo.folders} subfolder${fInfo.folders === 1 ? "" : "s"}`);
-            return `${parts.join(", ")} • ${formatSizeSmart(fInfo.bytes)}`;
+            if (fInfo.files > 0) parts.push(`${fInfo.files}f`);
+            if (fInfo.folders > 0) parts.push(`${fInfo.folders}d`);
+            return `${parts.join(" ")} · ${formatSizeSmart(fInfo.bytes)}`;
           }
-          return volFm.statsLoading ? "Folder • calculating..." : "Folder";
-        })()}</td>
-        <td class="mono" style="color:var(--text-secondary);">${escapeHtml(e.modified || "—")}</td>
+          return volFm.statsLoading ? "…" : "Folder";
+        })();
+        const sizeTitle = (() => {
+          if (!e.is_dir) return formatSizeSmart(e.size);
+          const fMap = volFm.stats && volFm.stats.ok ? (volFm.stats.folders || {}) : null;
+          const fInfo = fMap ? fMap[e.path] : null;
+          if (!fInfo) return "Folder";
+          return `${fInfo.files} file(s), ${fInfo.folders} subfolder(s) — ${formatSizeSmart(fInfo.bytes)}`;
+        })();
+        return `<tr>
+        <td>
+          <span class="vol-entry-link ${e.is_dir ? "is-dir" : ""}" title="${escapeHtml(e.name)}" ${e.is_dir ? `onclick="selectVolume('${escapeHtml(volFm.selectedVolume)}', '${escapeHtml(e.path)}')"` : ""}>
+            <span style="flex-shrink:0;">${fileIconFor(e.name, e.is_dir)}</span>
+            <span class="mono">${escapeHtml(e.name)}</span>
+          </span>
+        </td>
+        <td class="mono" style="color:var(--text-secondary);" title="${escapeHtml(sizeTitle)}">${escapeHtml(sizeDisplay)}</td>
+        <td class="mono" style="color:var(--text-secondary);" title="${escapeHtml(rawMod)}">${escapeHtml(shortMod)}</td>
         <td style="text-align:right;">
           <div class="actions-row" style="justify-content:flex-end;">
             <button class="btn btn-sm" onclick="copyText('${escapeHtml(e.path)}', 'Copied remote path')" title="Copy path">📋</button>
-            <button class="btn btn-sm" onclick="volDownloadItem('${escapeHtml(e.path)}', ${e.is_dir ? "true" : "false"})" title="Download to PC">⬇️ Download</button>
+            <button class="btn btn-sm" onclick="volDownloadItem('${escapeHtml(e.path)}', ${e.is_dir ? "true" : "false"})" title="Download to PC">⬇️<span class="vol-dl-lbl"> Download</span></button>
             <button class="btn btn-danger btn-sm" onclick="confirmVolDelete('${escapeHtml(e.path)}', '${escapeHtml(e.name)}', ${e.is_dir ? "true" : "false"})" title="Delete">🗑️</button>
           </div>
         </td>
-      </tr>`).join("")}
+      </tr>`;
+      }).join("")}
     </tbody>
   </table>`;
 }
