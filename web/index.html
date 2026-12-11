@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Modal Studio — Visual Control Center</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">M</div>
+      <div>
+        <div class="brand-title">Modal Studio</div>
+        <div class="brand-sub">Visual CLI Control Center</div>
+      </div>
+    </div>
+
+    <div class="nav-group-label">Workspace</div>
+    <button class="nav-item active" data-view="dashboard">
+      <span class="nav-left"><span>⚡</span> Overview</span>
+    </button>
+    <button class="nav-item" data-view="apps">
+      <span class="nav-left"><span>📦</span> Apps</span>
+      <span class="nav-badge" id="badge-apps">0</span>
+    </button>
+    <button class="nav-item" data-view="containers">
+      <span class="nav-left"><span>🧊</span> Containers</span>
+      <span class="nav-badge" id="badge-containers">0</span>
+    </button>
+    <button class="nav-item" data-view="deploy">
+      <span class="nav-left"><span>🚀</span> Deploy &amp; Run</span>
+      <span class="nav-badge" id="badge-deploy">1</span>
+    </button>
+    <button class="nav-item" data-view="billing">
+      <span class="nav-left"><span>💳</span> Usage &amp; Billing</span>
+      <span class="nav-badge" id="badge-billing">—</span>
+    </button>
+
+    <div class="nav-group-label" style="margin-top: 10px;">Resources</div>
+    <button class="nav-item" data-view="volumes">
+      <span class="nav-left"><span>💾</span> Volumes</span>
+      <span class="nav-badge" id="badge-volumes">0</span>
+    </button>
+    <button class="nav-item" data-view="secrets">
+      <span class="nav-left"><span>🔐</span> Secrets</span>
+      <span class="nav-badge" id="badge-secrets">0</span>
+    </button>
+    <button class="nav-item" data-view="console">
+      <span class="nav-left"><span>🖥️</span> Command Runner</span>
+      <span class="nav-badge" id="badge-history">0</span>
+    </button>
+
+    <div class="sidebar-footer">
+      <button type="button" class="sidebar-credit-card" id="sidebar-credit-card" onclick="switchView('billing')" title="Monthly credit remaining / used — click to open Usage &amp; Billing">
+        <div class="sidebar-credit-header">
+          <span class="sidebar-credit-label">MONTHLY CREDIT</span>
+          <span class="sidebar-credit-pct" id="sidebar-credit-pct">—</span>
+        </div>
+        <div class="sidebar-credit-main">
+          <span class="sidebar-credit-left" id="sidebar-credit-left">—</span>
+          <span class="sidebar-credit-used" id="sidebar-credit-used">Loading...</span>
+        </div>
+        <div class="sidebar-credit-track">
+          <div class="sidebar-credit-fill" id="sidebar-credit-fill" style="width:0%;"></div>
+        </div>
+      </button>
+
+      <div class="status-pill clickable" id="cli-status-pill" onclick="openAuthModal()" title="Click to sign in or manage Modal account">
+        <span class="dot" id="cli-dot"></span>
+        <div style="min-width:0;">
+          <div id="cli-status-title" style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Checking CLI...</div>
+          <div id="cli-status-sub" style="font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">modal.com</div>
+        </div>
+      </div>
+
+      <div class="demo-toggle" id="demo-toggle" title="Preview the interface with sample workspace data">
+        <span>Demo Mode</span>
+        <span class="switch"></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <header class="topbar">
+      <div class="page-heading">
+        <h1 id="page-title">Overview</h1>
+        <p id="page-subtitle">Manage Modal apps, containers, volumes, and secrets from a visual interface</p>
+      </div>
+      <div class="topbar-controls">
+        <select id="profile-select" title="Modal Profile" style="display:none;"></select>
+        <select id="env-select" title="Modal Environment">
+          <option value="">Env: default</option>
+        </select>
+        <select id="autorefresh-select" title="Live Auto-Refresh for Apps & Containers">
+          <option value="3">Live: 3s</option>
+          <option value="5" selected>Live: 5s</option>
+          <option value="10">Live: 10s</option>
+          <option value="30">Live: 30s</option>
+          <option value="0">Live: Off</option>
+        </select>
+        <span class="mono" id="last-sync-label" style="font-size:11px; color:var(--text-muted);" title="Last Apps & Containers sync"></span>
+        <span class="live-status-pill" id="topbar-running-pill" style="cursor:pointer;" onclick="switchView('containers')" title="Click to view running containers">🧊 0 running</span>
+        <button class="btn" id="btn-health-check" title="Run Modal workspace & environment diagnostics">🩺 Health Check</button>
+        <button class="btn" id="btn-export-log" title="Download & save diagnostic log to modal_studio.log">📥 Export Log</button>
+        <button class="btn" id="btn-refresh">🔄 Refresh</button>
+        <button class="btn btn-primary" id="btn-quick-deploy">🚀 New Deploy</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="banner" id="auth-banner">
+        <div id="auth-banner-text"></div>
+        <div class="actions-row" style="flex-shrink:0;">
+          <button class="btn btn-sm btn-primary" id="btn-banner-login" onclick="openAuthModal()">🔐 Sign in to Modal</button>
+          <button class="btn btn-sm" id="btn-enable-demo">Enable Demo Mode</button>
+        </div>
+      </div>
+
+      <!-- VIEW: DASHBOARD -->
+      <section class="view active" id="view-dashboard">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label"><span>Active Apps</span><span>📦</span></div>
+            <div class="stat-value" id="stat-apps">—</div>
+            <div class="stat-sub" id="stat-apps-sub">Loading...</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>Running Containers</span><span>🧊</span></div>
+            <div class="stat-value" id="stat-containers">—</div>
+            <div class="stat-sub">Live serverless workers</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>Volumes</span><span>💾</span></div>
+            <div class="stat-value" id="stat-volumes">—</div>
+            <div class="stat-sub">Persistent network storage</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>Secrets</span><span>🔐</span></div>
+            <div class="stat-value" id="stat-secrets">—</div>
+            <div class="stat-sub">Encrypted environment variables</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">📦 Recent Apps</div>
+            <button class="btn btn-sm" onclick="switchView('apps')">View All →</button>
+          </div>
+          <div class="table-wrap" id="dashboard-apps-table"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: APPS -->
+      <section class="view" id="view-apps">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">📦 Modal Apps</div>
+            <div class="actions-row">
+              <input type="text" id="app-search" placeholder="Search by app name or ID..." style="width: 240px;" />
+              <select id="app-state-filter">
+                <option value="all">All States</option>
+                <option value="deployed">Deployed</option>
+                <option value="ephemeral">Ephemeral / Running</option>
+                <option value="stopped">Stopped</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap" id="apps-table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CONTAINERS -->
+      <section class="view" id="view-containers">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">🧊 Running Containers</div>
+            <button class="btn btn-sm" onclick="loadContainers()">🔄 Refresh</button>
+          </div>
+          <div class="table-wrap" id="containers-table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: DEPLOY & RUN -->
+      <section class="view" id="view-deploy">
+        <div class="deploy-tabs-bar" id="deploy-tabs-bar"></div>
+        <div class="deploy-workspace-grid">
+          <div class="panel deploy-config-panel" id="deploy-dropzone">
+            <div class="vol-drop-overlay" id="deploy-drop-overlay">
+              <div class="vol-drop-icon">🐍</div>
+              <div class="vol-drop-title">Drop a Python (.py) file here</div>
+              <div class="vol-drop-sub">Loads it directly into Deploy, Run, or Serve</div>
+            </div>
+            <div class="panel-header">
+              <div class="panel-title">🚀 Run Configuration</div>
+            </div>
+            <div class="panel-body">
+              <div class="form-group">
+                <label>Execution Mode</label>
+                <div class="mode-segmented" id="exec-mode-segmented" role="group" aria-label="Execution Mode">
+                  <button type="button" class="mode-seg-btn active" data-mode="deploy" onclick="setExecMode('deploy')">🚀 Deploy</button>
+                  <button type="button" class="mode-seg-btn" data-mode="run" onclick="setExecMode('run')">▶️ Run</button>
+                  <button type="button" class="mode-seg-btn" data-mode="serve" onclick="setExecMode('serve')">🌐 Serve</button>
+                </div>
+                <div class="mode-seg-hint" id="exec-mode-hint">Persistent production deployment on Modal</div>
+                <select id="exec-mode" style="display:none;">
+                  <option value="deploy">modal deploy — Persistent production deployment</option>
+                  <option value="run">modal run — One-off ephemeral execution</option>
+                  <option value="serve">modal serve — Hot-reloading dev server</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>Python File or Entrypoint <span class="label-hint">(.py or app.py::main)</span></label>
+                <div class="input-with-btns">
+                  <input type="text" id="exec-target" placeholder="Drop .py file here, paste path, or Browse..." />
+                  <button class="btn btn-sm" id="btn-native-pick" title="Open OS Native File Picker">📂 Browse</button>
+                  <button class="btn btn-sm" id="btn-folder-explorer" title="Browse Local Folders in UI">🗂️</button>
+                </div>
+                <div class="file-chips" id="local-py-chips"></div>
+              </div>
+
+              <div class="form-group">
+                <label>Extra Arguments <span class="label-hint">(optional)</span></label>
+                <input type="text" id="exec-extra" placeholder='--detach or --prompt "hello"' />
+              </div>
+
+              <div class="cmd-preview">
+                <span id="exec-cmd-preview">$ modal deploy &lt;select a file&gt;</span>
+                <button class="btn btn-sm" id="btn-copy-cmd" title="Copy command">📋</button>
+              </div>
+
+              <div class="deploy-actions-primary">
+                <button class="btn btn-primary" id="btn-run-exec">▶️ Run Command</button>
+                <button class="btn btn-danger" id="btn-stop-exec" disabled>⏹️ Stop</button>
+              </div>
+              <div class="deploy-actions-secondary">
+                <button class="btn btn-sm" id="btn-preflight" title="Check Python syntax, GPUs, Secrets & Volumes before running">🔍 Pre-flight Check</button>
+                <button class="btn btn-sm" id="btn-save-preset">⭐ Save Preset</button>
+              </div>
+
+              <div id="preflight-box" style="display:none; margin-top:12px; padding:12px 14px; border-radius:10px; border:1px solid var(--border-strong); background:var(--bg-elevated); font-size:12.5px;"></div>
+
+              <div id="presets-wrap" class="deploy-presets-section" style="display:none;">
+                <div class="deploy-presets-title">SAVED PRESETS</div>
+                <div class="file-chips" id="presets-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel deploy-output-panel" id="live-output-panel">
+            <div class="panel-header deploy-output-header">
+              <div class="panel-title">
+                <span>📟 Live Output</span>
+                <span class="live-status-pill" id="live-status-pill">Idle</span>
+              </div>
+              <div class="deploy-output-actions">
+                <button class="btn btn-sm" id="btn-autoscroll" onclick="toggleAutoScroll()" title="Toggle auto-scroll">📌 Auto: ON</button>
+                <button class="btn btn-sm" id="btn-expand-term" onclick="toggleExpandTerminal()" title="Expand terminal">⤢</button>
+                <button class="btn btn-sm" onclick="copyLiveOutput()" title="Copy output">📋</button>
+                <button class="btn btn-sm" onclick="exportDiagnosticLog(true)" title="Save log">💾</button>
+                <button class="btn btn-sm" onclick="clearLiveOutput()" title="Clear output">Clear</button>
+              </div>
+            </div>
+            <div class="panel-body deploy-output-body">
+              <div class="detected-links" id="exec-detected-links"></div>
+              <div class="term-toolbar">
+                <input type="text" id="log-filter-input" placeholder="Filter live output (e.g. ERROR, MM3, http)..." />
+                <button class="btn btn-sm" onclick="jumpToBottom()">↓ Bottom</button>
+              </div>
+              <div class="terminal deploy-terminal" id="exec-terminal">Ready — pick a local Python file and click "Run Command" to stream live output.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: VOLUMES (2-Pane File Manager) -->
+      <section class="view" id="view-volumes">
+        <div class="vol-fm">
+          <!-- Left: Volume List -->
+          <div class="panel" style="margin-bottom:0;">
+            <div class="panel-header" style="padding:13px 14px;">
+              <div class="panel-title" style="font-size:14px;">💾 Volumes</div>
+              <button class="btn btn-sm" onclick="loadVolumes()" title="Refresh volumes">🔄</button>
+            </div>
+            <div style="padding:10px 10px 4px; display:flex; flex-direction:column; gap:8px;">
+              <input type="text" id="vol-search-input" placeholder="Search volumes..." style="width:100%; padding:7px 10px; font-size:12.5px;" />
+              <div class="input-with-btns">
+                <input type="text" id="new-volume-name" placeholder="New volume..." style="padding:7px 10px; font-size:12.5px;" />
+                <button class="btn btn-primary btn-sm" id="btn-create-volume">+ New</button>
+              </div>
+            </div>
+            <div class="vol-list" id="volumes-sidebar-list">
+              <div class="empty-state" style="padding:24px 10px;">Loading volumes...</div>
+            </div>
+          </div>
+
+          <!-- Right: File Manager Explorer -->
+          <div class="panel" id="vol-fm-dropzone" style="margin-bottom:0;">
+            <div class="vol-drop-overlay" id="vol-drop-overlay">
+              <div class="vol-drop-icon">📥</div>
+              <div class="vol-drop-title" id="vol-drop-title">Drop files or folders to upload</div>
+              <div class="vol-drop-sub mono" id="vol-drop-sub">Select a volume first</div>
+            </div>
+            <div class="panel-header">
+              <div class="vol-breadcrumbs" id="vol-breadcrumbs">
+                <span style="color:var(--text-muted);">Select a volume on the left to browse files</span>
+              </div>
+              <div class="actions-row">
+                <button class="btn btn-sm" id="vol-btn-up" onclick="volGoUp()" disabled>⬆️ Up</button>
+                <button class="btn btn-sm" id="vol-btn-refresh" onclick="volRefreshCurrent()" disabled>🔄</button>
+                <button class="btn btn-primary btn-sm" id="vol-btn-upload-file" onclick="volUploadToCurrent(false)" disabled>⬆️ Upload File</button>
+                <button class="btn btn-sm" id="vol-btn-upload-dir" onclick="volUploadToCurrent(true)" disabled>📁 Upload Folder</button>
+              </div>
+            </div>
+            <div class="vol-xfer-card" id="vol-xfer-card">
+              <div class="vol-xfer-top">
+                <div class="vol-xfer-title" id="vol-xfer-title">⬆️ Transferring...</div>
+                <div class="vol-xfer-meta">
+                  <span id="vol-xfer-pct">Starting...</span>
+                  <span id="vol-xfer-elapsed" style="color:var(--text-secondary);">00:00</span>
+                  <button class="btn btn-danger btn-sm" id="vol-xfer-cancel" onclick="cancelVolumeTransfer()">⏹️ Cancel</button>
+                </div>
+              </div>
+              <div class="vol-progress-track">
+                <div class="vol-progress-fill indeterminate" id="vol-xfer-bar"></div>
+              </div>
+              <div class="vol-xfer-detail" id="vol-xfer-detail">Connecting to Modal...</div>
+            </div>
+            <div style="padding:10px 16px; border-bottom:1px solid var(--border); display:flex; gap:10px; align-items:center;">
+              <input type="text" id="vol-file-filter" placeholder="Filter files & folders in current directory..." style="flex:1; padding:6px 10px; font-size:12.5px;" />
+            </div>
+            <div class="table-wrap" id="volumes-table-wrap" style="min-height:360px;">
+              <div class="empty-state">Select a volume on the left to open the File Manager.</div>
+            </div>
+            <div class="vol-fm-footer">
+              <span id="vol-fm-status">No volume selected</span>
+              <span id="vol-fm-path-hint">Tip: Drag &amp; drop files or folders here to upload</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SECRETS -->
+      <section class="view" id="view-secrets">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">🔐 Modal Secrets</div>
+            <button class="btn btn-primary btn-sm" id="btn-open-secret-modal">+ New Secret</button>
+          </div>
+          <div class="table-wrap" id="secrets-table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CONSOLE & CUSTOM RUNNER -->
+      <section class="view" id="view-console">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span>⚡ Quick Modal CLI Runner</span>
+              <span class="live-status-pill" id="runner-status-pill">Idle</span>
+            </div>
+            <div class="actions-row">
+              <button class="btn btn-sm" id="btn-expand-cli" onclick="toggleExpandCliOutput()">⤢ Expand</button>
+              <button class="btn btn-sm" onclick="copyCliOutput()">📋 Copy</button>
+              <button class="btn btn-sm" onclick="clearCliOutput()">Clear</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="cli-snippets-bar" id="cli-snippets-bar"></div>
+            <div class="input-with-btns">
+              <span class="mono" style="color:var(--accent); font-weight:600;">modal</span>
+              <input type="text" id="custom-cli-input" placeholder="e.g. billing report, app list, dict list (use ↑/↓ for history)" autocomplete="off" />
+              <button class="btn btn-primary" id="btn-run-custom-cli">▶ Run</button>
+              <button class="btn btn-danger" id="btn-stop-custom-cli" disabled>⏹️ Stop</button>
+              <button class="btn" id="btn-save-cli-snippet" title="Save command as a quick snippet">⭐ Save</button>
+            </div>
+            <div class="terminal" id="custom-cli-output" style="margin-top:12px; min-height:150px;">Run any Modal CLI subcommand here without leaving the dashboard.</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">🖥️ Command History</div>
+            <div class="actions-row">
+              <button class="btn btn-sm" onclick="exportDiagnosticLog(false)">📥 Export Diagnostic Log</button>
+              <button class="btn btn-sm" onclick="clearHistory()">Clear History</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="history-toolbar">
+              <input type="text" id="history-filter-input" placeholder="Search command history..." />
+              <button class="btn btn-sm filter-pill active" id="btn-hist-manual" onclick="toggleHistoryFilter('manual')">👤 Manual Only</button>
+              <button class="btn btn-sm filter-pill" id="btn-hist-errors" onclick="toggleHistoryFilter('errors')">✗ Errors Only</button>
+            </div>
+            <div class="terminal history-list" id="history-terminal">No commands executed yet.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: USAGE & BILLING -->
+      <section class="view" id="view-billing">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">💳 Usage &amp; Billing Report</div>
+            <div class="actions-row">
+              <label style="font-size:12px; color:var(--text-muted); display:inline-flex; align-items:center; gap:6px;">
+                Monthly Credit ($):
+                <input type="number" id="billing-budget-input" min="1" max="100000" step="1" value="30" style="width:74px; padding:5px 8px; font-size:12.5px;" title="Monthly allowance / budget cap (Starter plan = $30)" />
+              </label>
+              <select id="billing-range-select" style="width:auto; padding:6px 10px; font-size:12.5px;">
+                <option value="today">Today</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="month" selected>This Month</option>
+                <option value="last_month">Last Month</option>
+              </select>
+              <button class="btn btn-sm" onclick="loadBillingReport()">🔄 Refresh</button>
+              <a class="btn btn-primary btn-sm" href="https://modal.com/settings/billing" target="_blank" rel="noopener noreferrer">📊 Open Modal Billing ↗</a>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="stats-grid" style="margin-bottom:16px;">
+              <div class="stat-card">
+                <div class="stat-label">Used (<span id="billing-period-label">this month</span>)</div>
+                <div class="stat-value mono" id="billing-kpi-total" style="color:var(--accent);">—</div>
+                <div class="stat-sub" id="billing-kpi-note">Checking Modal billing CLI...</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Remaining Credit</div>
+                <div class="stat-value mono" id="billing-kpi-remaining">—</div>
+                <div class="stat-sub" id="billing-kpi-rem-note">Based on $30/mo allowance</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Active Containers</div>
+                <div class="stat-value mono" id="billing-kpi-containers">0</div>
+                <div class="stat-sub">Billed per second while live</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Apps / Volumes</div>
+                <div class="stat-value mono" id="billing-kpi-resources">0 / 0</div>
+                <div class="stat-sub">Active workspace resources</div>
+              </div>
+            </div>
+
+            <div class="billing-credit-wrap" id="billing-credit-wrap">
+              <div class="billing-credit-head">
+                <span style="font-weight:600; color:var(--text-primary);">Monthly Credit Usage</span>
+                <span class="mono" id="billing-credit-summary" style="color:var(--text-secondary);">—</span>
+              </div>
+              <div class="billing-credit-track">
+                <div class="billing-credit-fill" id="billing-credit-fill" style="width:0%;"></div>
+              </div>
+            </div>
+
+            <div class="billing-section-title">Spend Breakdown by App</div>
+            <div class="billing-bar-card" id="billing-report-body">
+              <div class="empty-state">Loading billing report...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">🧮 Quick GPU &amp; Compute Cost Estimator</div>
+            <span style="font-size:12px; color:var(--text-muted);">Approximate Modal per-second GPU rates</span>
+          </div>
+          <div class="panel-body">
+            <div class="calc-grid">
+              <div class="form-group" style="margin-bottom:0;">
+                <label>GPU Type</label>
+                <select id="calc-gpu">
+                  <option value="0.000164">T4 — $0.59/hr ($0.000164/s)</option>
+                  <option value="0.000222">L4 — $0.80/hr ($0.000222/s)</option>
+                  <option value="0.000306" selected>A10G — $1.10/hr ($0.000306/s)</option>
+                  <option value="0.000542">L40S — $1.95/hr ($0.000542/s)</option>
+                  <option value="0.000583">A100-40GB — $2.10/hr ($0.000583/s)</option>
+                  <option value="0.000694">A100-80GB — $2.50/hr ($0.000694/s)</option>
+                  <option value="0.001097">H100 — $3.95/hr ($0.001097/s)</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>GPU Count</label>
+                <input type="number" id="calc-count" min="1" max="8" value="1" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>Duration (Minutes)</label>
+                <input type="number" id="calc-mins" min="1" max="100000" value="60" />
+              </div>
+              <div class="calc-result-box">
+                <div style="font-size:11.5px; color:var(--text-muted);">Estimated GPU Cost</div>
+                <div class="mono" id="calc-total-usd" style="font-size:22px; font-weight:700; color:var(--accent);">$1.10</div>
+                <div class="mono" id="calc-rate-note" style="font-size:11px; color:var(--text-secondary);">$1.10/hr</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Generic Modal -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="panel-title" id="modal-title">Details</div>
+        <button class="btn btn-sm" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
