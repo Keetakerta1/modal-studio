@@ -81,6 +81,94 @@ def _kill_process_tree(proc: subprocess.Popen) -> None:
                 pass
 
 
+def _parse_size_to_bytes(val: Any) -> Optional[int]:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return int(val)
+    if not isinstance(val, str):
+        return None
+    s = val.strip()
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+    m = re.match(r"^([0-9]+(?:\.[0-9]+)?)\s*([A-Za-z]+)$", s)
+    if not m:
+        return None
+    num = float(m.group(1))
+    unit = m.group(2).lower()
+    mults = {
+        "b": 1,
+        "kb": 1000, "kib": 1024, "k": 1024,
+        "mb": 1000**2, "mib": 1024**2, "m": 1024**2,
+        "gb": 1000**3, "gib": 1024**3, "g": 1024**3,
+        "tb": 1000**4, "tib": 1024**4, "t": 1024**4,
+    }
+    mult = mults.get(unit)
+    return int(round(num * mult)) if mult else None
+
+
+def _compute_volume_stats(name: str, vol_path: str, env_name: str = "") -> Dict[str, Any]:
+    """Compute recursive file count, folder count, and total bytes under vol_path + per-child-folder breakdown."""
+    norm_base = "/" + vol_path.strip("/") if vol_path.strip("/") else "/"
+    base_prefix = "" if norm_base == "/" else norm_base.lstrip("/") + "/"
+
+    total_bytes = 0
+    total_files = 0
+    total_folders = 0
+    folders: Dict[str, Dict[str, int]] = {}
+
+    def _record_entry(rel_full: str, is_dir: bool, size_bytes: int) -> None:
+        nonlocal total_bytes, total_files, total_folders
+        clean = rel_full.strip("/")
+        if not clean:
+            return
+        if base_prefix:
+            if not clean.startswith(base_prefix):
+                return
+            rel = clean[len(base_prefix):]
+        else:
+            rel = clean
+        if not rel:
+            return
+        parts = rel.split("/")
+        top_key = ("/" + base_prefix + parts[0]).rstrip("/")
+        if is_dir:
+            if len(parts) == 1:
+                folders.setdefault(top_key, {"files": 0, "folders": 0, "bytes": 0})
+            else:
+                total_folders += 1
+                finfo = folders.setdefault(top_key, {"files": 0, "folders": 0, "bytes": 0})
+                finfo["folders"] += 1
+            return
+        total_files += 1
+        total_bytes += max(0, size_bytes)
+        if len(parts) >= 2:
+            finfo = folders.setdefault(top_key, {"files": 0, "folders": 0, "bytes": 0})
+            finfo["files"] += 1
+            finfo["bytes"] += max(0, size_bytes)
+
+    try:
+        import modal  # type: ignore
+        vol = modal.Volume.from_name(name, environment_name=env_name or None)
+        entries = vol.listdir(norm_base, recursive=True)
+        for ent in entries:
+            etype = str(getattr(ent, "type", "")).upper()
+            is_dir = "DIRECTORY" in etype or getattr(ent, "type", None) == 2
+            epath = str(getattr(ent, "path", "") or "")
+            esize = int(getattr(ent, "size", 0) or 0)
+            _record_entry(epath, is_dir, 0 if is_dir else esize)
+        return {
+            "ok": True,
+            "path": norm_base,
+            "total_bytes": total_bytes,
+            "total_files": total_files,
+            "total_folders": total_folders,
+            "folders": folders,
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def get_active_run_commands() -> List[str]:
     """Return active non-log streaming commands (e.g. modal serve, deploy, run) still running."""
     active: List[str] = []
@@ -310,8 +398,9 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
                         rtype = str(r.get("type") or "").lower()
                         is_dir = rtype in ("dir", "directory", "folder") or raw_fn.endswith("/")
                         size_val = r.get("size")
-                        if isinstance(size_val, str) and size_val.isdigit():
-                            size_val = int(size_val)
+                        parsed_bytes = None if is_dir else _parse_size_to_bytes(size_val)
+                        if parsed_bytes is not None:
+                            size_val = parsed_bytes
                         mod_val = r.get("created_modified") or r.get("modified") or r.get("created_at") or "—"
                         items.append({
                             "name": display_name,
@@ -324,6 +413,15 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
                     res["ok"] = False
                     res["error"] = f"Failed to parse volume listing: {exc}"
             self._send_json({**res, "items": items})
+            return
+
+        if path == "/api/volume/stats":
+            name = (qs.get("name", [""])[0] or "").strip()
+            vol_path = (qs.get("path", ["/"])[0] or "/").strip() or "/"
+            if not name:
+                self._send_json({"ok": False, "error": "Volume name is required."}, HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json(_compute_volume_stats(name, vol_path, env_name=env_name))
             return
 
         if path == "/api/fs/browse":

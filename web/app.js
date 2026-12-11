@@ -1159,8 +1159,22 @@ function volGoUp() {
   selectVolume(volFm.selectedVolume, "/" + parts.join("/"));
 }
 
+function clearVolumeStatsCache(volName = "") {
+  if (!volFm.statsCache) volFm.statsCache = {};
+  if (!volName) {
+    volFm.statsCache = {};
+    return;
+  }
+  Object.keys(volFm.statsCache).forEach(k => {
+    if (k.startsWith(volName + "::")) delete volFm.statsCache[k];
+  });
+}
+
 function volRefreshCurrent() {
-  if (volFm.selectedVolume) loadVolumeDir();
+  if (volFm.selectedVolume) {
+    clearVolumeStatsCache(volFm.selectedVolume);
+    loadVolumeDir();
+  }
 }
 
 async function loadVolumeDir() {
@@ -1176,17 +1190,55 @@ async function loadVolumeDir() {
       : [
           { name: "model_v2.safetensors", path: volFm.currentPath + "/model_v2.safetensors", is_dir: false, size: 4509715660, modified: "2026-12-09 14:20" },
         ];
+    volFm.stats = volFm.currentPath === "/"
+      ? { ok: true, total_bytes: 4511561010, total_files: 3, total_folders: 1, folders: { "/checkpoints": { files: 1, folders: 0, bytes: 4509715660 } } }
+      : { ok: true, total_bytes: 4509715660, total_files: 1, total_folders: 0, folders: {} };
+    volFm.statsLoading = false;
     renderVolumeEntries();
     return;
   }
-  const q = new URLSearchParams({ name: volFm.selectedVolume, path: volFm.currentPath, env: state.env });
+  const targetVol = volFm.selectedVolume;
+  const targetPath = volFm.currentPath;
+  const cacheKey = `${targetVol}::${targetPath}`;
+  if (!volFm.statsCache) volFm.statsCache = {};
+  volFm.stats = volFm.statsCache[cacheKey] || null;
+  volFm.statsLoading = !volFm.stats;
+
+  const q = new URLSearchParams({ name: targetVol, path: targetPath, env: state.env });
   const res = await api("/api/volume/ls-json?" + q.toString());
+  if (volFm.selectedVolume !== targetVol || volFm.currentPath !== targetPath) return;
   if (!res.ok) {
     wrap.innerHTML = `<div class="empty-state" style="color:var(--danger);">⚠️ ${escapeHtml(res.error || "Failed to list directory")}</div>`;
     return;
   }
   volFm.entries = res.items || [];
   renderVolumeEntries();
+
+  if (!volFm.stats) {
+    loadVolumeStats(targetVol, targetPath);
+  }
+}
+
+async function loadVolumeStats(targetVol, targetPath) {
+  const cacheKey = `${targetVol}::${targetPath}`;
+  const q = new URLSearchParams({ name: targetVol, path: targetPath, env: state.env });
+  try {
+    const res = await api("/api/volume/stats?" + q.toString());
+    if (res && res.ok) {
+      if (!volFm.statsCache) volFm.statsCache = {};
+      volFm.statsCache[cacheKey] = res;
+      if (volFm.selectedVolume === targetVol && volFm.currentPath === targetPath) {
+        volFm.stats = res;
+        volFm.statsLoading = false;
+        renderVolumeEntries();
+      }
+      return;
+    }
+  } catch (_) {}
+  if (volFm.selectedVolume === targetVol && volFm.currentPath === targetPath) {
+    volFm.statsLoading = false;
+    renderVolumeEntries();
+  }
 }
 
 function renderVolumeEntries() {
@@ -1198,9 +1250,18 @@ function renderVolumeEntries() {
 
   const dirCount = sorted.filter(e => e.is_dir).length;
   const fileCount = sorted.length - dirCount;
-  const totalBytes = sorted.reduce((acc, e) => acc + (typeof e.size === "number" ? e.size : 0), 0);
-  document.getElementById("vol-fm-status").textContent =
-    `${sorted.length} items (${dirCount} folders, ${fileCount} files)` + (totalBytes > 0 ? ` • ${formatSizeSmart(totalBytes)}` : "");
+  const directBytes = sorted.reduce((acc, e) => acc + (typeof e.size === "number" ? e.size : 0), 0);
+  const st = volFm.stats && volFm.stats.ok ? volFm.stats : null;
+  let statusText = `${sorted.length} items (${dirCount} folders, ${fileCount} files)`;
+  if (st) {
+    const scopeLabel = volFm.currentPath === "/" ? "Volume total" : "Folder total";
+    statusText += ` • ${scopeLabel}: ${st.total_files} file${st.total_files === 1 ? "" : "s"} (${formatSizeSmart(st.total_bytes)})`;
+  } else if (volFm.statsLoading && dirCount > 0) {
+    statusText += (directBytes > 0 ? ` • ${formatSizeSmart(directBytes)}` : "") + " • Calculating total size...";
+  } else if (directBytes > 0) {
+    statusText += ` • ${formatSizeSmart(directBytes)}`;
+  }
+  document.getElementById("vol-fm-status").textContent = statusText;
 
   if (!sorted.length) {
     wrap.innerHTML = `<div class="empty-state">This folder is empty. Use "Upload File" or "Upload Folder" above to add files.</div>`;
@@ -1224,7 +1285,19 @@ function renderVolumeEntries() {
             <span class="mono">${escapeHtml(e.name)}</span>
           </span>
         </td>
-        <td class="mono" style="color:var(--text-secondary);">${e.is_dir ? "Folder" : formatSizeSmart(e.size)}</td>
+        <td class="mono" style="color:var(--text-secondary);">${(() => {
+          if (!e.is_dir) return formatSizeSmart(e.size);
+          const fMap = volFm.stats && volFm.stats.ok ? (volFm.stats.folders || {}) : null;
+          const fInfo = fMap ? fMap[e.path] : null;
+          if (fInfo) {
+            if (fInfo.files === 0 && fInfo.folders === 0) return "Empty folder";
+            const parts = [];
+            if (fInfo.files > 0) parts.push(`${fInfo.files} file${fInfo.files === 1 ? "" : "s"}`);
+            if (fInfo.folders > 0) parts.push(`${fInfo.folders} subfolder${fInfo.folders === 1 ? "" : "s"}`);
+            return `${parts.join(", ")} • ${formatSizeSmart(fInfo.bytes)}`;
+          }
+          return volFm.statsLoading ? "Folder • calculating..." : "Folder";
+        })()}</td>
         <td class="mono" style="color:var(--text-secondary);">${escapeHtml(e.modified || "—")}</td>
         <td style="text-align:right;">
           <div class="actions-row" style="justify-content:flex-end;">
