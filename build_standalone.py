@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Build a standalone Modal Studio executable (Windows/macOS/Linux) with PyInstaller."""
+"""Build a standalone Modal Studio Desktop App executable (Windows/macOS/Linux) with PyInstaller."""
 
 import argparse
+import importlib.util
 import os
 import platform
 import subprocess
@@ -12,6 +13,7 @@ from pathlib import Path
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build standalone Modal Studio executable")
     parser.add_argument("--onedir", action="store_true", help="Build as a folder bundle instead of single-file binary")
+    parser.add_argument("--console", action="store_true", help="Keep console terminal window attached (debug mode)")
     parser.add_argument("--name", default="ModalStudio", help="Executable name (default: ModalStudio)")
     args = parser.parse_args()
 
@@ -37,8 +39,20 @@ def main() -> None:
         "--hidden-import", "backend.local_fs",
         "--hidden-import", "backend.modal_cli",
         "--hidden-import", "backend.server",
-        str(root / "modal_studio.py"),
     ]
+
+    # Use windowed (no console) mode on Windows by default for a clean Desktop App experience
+    if os.name == "nt" and not args.console:
+        cmd.append("--windowed")
+
+    if importlib.util.find_spec("webview") is not None:
+        cmd.extend(["--collect-all", "webview"])
+    if os.name == "nt":
+        for mod in ("clr_loader", "pythonnet"):
+            if importlib.util.find_spec(mod) is not None:
+                cmd.extend(["--collect-all", mod])
+
+    cmd.append(str(root / "modal_studio.py"))
 
     print(f"Building {args.name} for {platform.system()} ({'onedir' if args.onedir else 'onefile'})...")
     subprocess.run(cmd, cwd=str(root), check=True)

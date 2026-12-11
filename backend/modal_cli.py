@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional
 
 from backend.config import APP_DIR, LOG_FILE, append_log, modal_subprocess_env, strip_ansi
 
+_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+
 
 def detect_modal_cmd() -> Optional[List[str]]:
     """Return the base command to invoke Modal CLI, or None if not installed."""
@@ -38,6 +40,7 @@ def detect_modal_cmd() -> Optional[List[str]]:
             capture_output=True,
             text=True,
             timeout=10,
+            creationflags=_NO_WINDOW,
         )
         if res.returncode == 0:
             return [sys.executable, "-m", "modal"]
@@ -103,6 +106,7 @@ def run_modal(
             timeout=timeout,
             cwd=cwd or os.getcwd(),
             env=modal_subprocess_env(),
+            creationflags=_NO_WINDOW,
         )
         if proc.returncode != 0:
             append_log("CLI_ERROR", f"{display_cmd} (exit {proc.returncode})\n{proc.stderr.strip() or proc.stdout.strip()}")

@@ -42,6 +42,9 @@ from backend.modal_cli import (
 )
 
 
+_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+
+
 class ModalStudioHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         pass
@@ -113,6 +116,7 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             bufsize=0,
             cwd=cwd or os.getcwd(),
             start_new_session=(os.name != "nt"),
+            creationflags=_NO_WINDOW,
             env={**modal_subprocess_env(color=True), **({"RICH_FORCE_TERMINAL": "1"} if force_progress else {})},
         )
         captured_tail: List[str] = []
@@ -153,6 +157,7 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
                             ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
                             capture_output=True,
                             timeout=5,
+                            creationflags=_NO_WINDOW,
                         )
                     except Exception:
                         pass

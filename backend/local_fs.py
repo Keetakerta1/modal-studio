@@ -70,6 +70,7 @@ def _win_ps_dialog(is_dir: bool, py_only: bool, start_dir: str) -> Optional[str]
         capture_output=True,
         text=True,
         timeout=120,
+        creationflags=_NO_WINDOW,
     )
     if res.returncode == 0:
         return res.stdout.strip()
