@@ -8,6 +8,7 @@ import re
 import shlex
 import signal
 import subprocess
+import threading
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
@@ -43,6 +44,50 @@ from backend.modal_cli import (
 
 
 _NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+_ACTIVE_PROCS_LOCK = threading.Lock()
+_ACTIVE_PROCS: set[subprocess.Popen] = set()
+
+
+def _kill_process_tree(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=5,
+                creationflags=_NO_WINDOW,
+            )
+        except Exception:
+            pass
+    elif hasattr(os, "killpg"):
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            proc.wait(timeout=3)
+        except Exception:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                pass
+    if proc.poll() is None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=3)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+
+def terminate_active_processes() -> None:
+    """Cleanly terminate all active streaming child processes (e.g. modal serve/run) on app exit."""
+    with _ACTIVE_PROCS_LOCK:
+        procs = list(_ACTIVE_PROCS)
+        _ACTIVE_PROCS.clear()
+    for p in procs:
+        _kill_process_tree(p)
 
 
 class ModalStudioHandler(BaseHTTPRequestHandler):
@@ -121,6 +166,8 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         )
         captured_tail: List[str] = []
         client_disconnected = False
+        with _ACTIVE_PROCS_LOCK:
+            _ACTIVE_PROCS.add(proc)
         try:
             assert proc.stdout is not None
             while True:
@@ -150,32 +197,9 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             emit_chunk(f"\nError: {exc}\n")
             emit_raw("error", event="done")
         finally:
-            if proc.poll() is None:
-                if os.name == "nt":
-                    try:
-                        subprocess.run(
-                            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                            capture_output=True,
-                            timeout=5,
-                            creationflags=_NO_WINDOW,
-                        )
-                    except Exception:
-                        pass
-                elif hasattr(os, "killpg"):
-                    try:
-                        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-                        proc.wait(timeout=3)
-                    except Exception:
-                        try:
-                            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-                        except Exception:
-                            pass
-                if proc.poll() is None:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
+            with _ACTIVE_PROCS_LOCK:
+                _ACTIVE_PROCS.discard(proc)
+            _kill_process_tree(proc)
             if cleanup_batch:
                 cleanup_staging_batch(cleanup_batch)
 

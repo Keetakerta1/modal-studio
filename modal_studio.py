@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import List
 
 from backend.config import LOG_FILE, RUNTIME_INFO, append_log
-from backend.server import ModalStudioHandler
+from backend.server import ModalStudioHandler, terminate_active_processes
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
@@ -69,6 +69,71 @@ def _force_utf8_stdio() -> None:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
+
+
+_SINGLE_INSTANCE_HANDLE = None
+
+
+def _acquire_single_instance_or_focus() -> bool:
+    """Ensure only one Desktop App instance runs. Focuses the existing window and returns False if already running."""
+    global _SINGLE_INSTANCE_HANDLE
+    if os.name == "nt":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            user32 = ctypes.windll.user32
+            mutex = kernel32.CreateMutexW(None, False, "Local\\ModalStudio_Desktop_SingleInstance")
+            if mutex:
+                last_err = kernel32.GetLastError()
+                if last_err == 183:  # ERROR_ALREADY_EXISTS
+                    kernel32.CloseHandle(mutex)
+                    hwnd = user32.FindWindowW(None, "Modal Studio")
+                    if hwnd:
+                        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                        user32.SetForegroundWindow(hwnd)
+                    return False
+                _SINGLE_INSTANCE_HANDLE = mutex
+        except Exception:
+            pass
+        return True
+
+    try:
+        import fcntl
+        lock_dir = Path.home() / ".modal_studio"
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        lock_fp = open(lock_dir / "desktop.lock", "w", encoding="utf-8")
+        fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_fp.write(str(os.getpid()))
+        lock_fp.flush()
+        _SINGLE_INSTANCE_HANDLE = lock_fp
+    except OSError:
+        return False
+    except Exception:
+        pass
+    return True
+
+
+def _apply_windows_titlebar_icon(icon_ico: Path) -> None:
+    """Explicitly apply custom .ico to the native Windows titlebar & taskbar icon."""
+    if os.name != "nt" or not icon_ico.exists():
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, "Modal Studio")
+        if not hwnd:
+            return
+        IMAGE_ICON = 1
+        LR_LOADFROMFILE = 0x0010
+        WM_SETICON = 0x0080
+        hicon_small = user32.LoadImageW(None, str(icon_ico), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+        hicon_big = user32.LoadImageW(None, str(icon_ico), IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+        if hicon_small:
+            user32.SendMessageW(hwnd, WM_SETICON, 0, hicon_small)
+        if hicon_big:
+            user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
+    except Exception:
+        pass
 
 
 def _resolve_asset_path(rel_path: str) -> Path:
@@ -143,8 +208,9 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
     if icon_png.exists() and sys.platform.startswith("linux"):
         start_kwargs["icon"] = str(icon_png)
 
+    icon_ico = _resolve_asset_path("assets/icon.ico")
     try:
-        webview.create_window(
+        win = webview.create_window(
             "Modal Studio",
             local_url,
             width=win_w,
@@ -154,12 +220,18 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
             maximized=start_maximized,
             background_color="#090d11",
         )
+        if os.name == "nt" and icon_ico.exists():
+            try:
+                win.events.shown += lambda: _apply_windows_titlebar_icon(icon_ico)
+            except Exception:
+                pass
         webview.start(**start_kwargs)
         return True
     except Exception as exc:
         append_log("DESKTOP_FALLBACK", f"pywebview failed ({exc}); falling back to browser mode")
         return False
     finally:
+        terminate_active_processes()
         try:
             server.shutdown()
             server.server_close()
@@ -185,6 +257,8 @@ def main() -> None:
     args = parser.parse_args()
 
     use_desktop = not (args.web or args.no_browser or args.lan)
+    if use_desktop and not _acquire_single_instance_or_focus():
+        return
     bind_host = "0.0.0.0" if args.lan else args.host
     is_lan = bind_host in ("0.0.0.0", "::", "")
     local_host = "127.0.0.1" if is_lan else bind_host
@@ -249,6 +323,7 @@ def main() -> None:
     except KeyboardInterrupt:
         if sys.stdout is not None:
             print("\nShutting down Modal Studio...")
+        terminate_active_processes()
         append_log("SERVER", "Modal Studio stopped.")
         server.server_close()
 

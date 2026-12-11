@@ -44,11 +44,29 @@ def main() -> None:
     # Bundle assets (app icons) and attach platform-specific executable icon
     assets_dir = root / "assets"
     if assets_dir.exists():
+        icon_png = assets_dir / "icon.png"
+        icon_ico = assets_dir / "icon.ico"
+        icon_icns = assets_dir / "icon.icns"
+        if icon_png.exists() and importlib.util.find_spec("PIL") is not None:
+            try:
+                from PIL import Image
+                with Image.open(icon_png) as im:
+                    rgba = im.convert("RGBA")
+                    if os.name == "nt":
+                        rgba.save(
+                            icon_ico,
+                            format="ICO",
+                            sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+                        )
+                    elif sys.platform == "darwin":
+                        rgba.save(icon_icns, format="ICNS")
+            except Exception as exc:
+                print(f"Warning: icon conversion skipped ({exc})")
         cmd.extend(["--add-data", f"{assets_dir}{sep}assets"])
-        if os.name == "nt" and (assets_dir / "icon.ico").exists():
-            cmd.extend(["--icon", str(assets_dir / "icon.ico")])
-        elif sys.platform == "darwin" and (assets_dir / "icon.icns").exists():
-            cmd.extend(["--icon", str(assets_dir / "icon.icns")])
+        if os.name == "nt" and icon_ico.exists():
+            cmd.extend(["--icon", str(icon_ico)])
+        elif sys.platform == "darwin" and icon_icns.exists():
+            cmd.extend(["--icon", str(icon_icns)])
 
     # Use windowed (no console) mode on Windows by default for a clean Desktop App experience
     if os.name == "nt" and not args.console:
