@@ -19,12 +19,14 @@ def main() -> None:
 
     root = Path(__file__).resolve().parent
     sep = ";" if os.name == "nt" else ":"
+    is_mac_app = sys.platform == "darwin" and not args.console
+    use_onedir = args.onedir or is_mac_app
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--onedir" if args.onedir else "--onefile",
+        "--onedir" if use_onedir else "--onefile",
         "--name", args.name,
         "--add-data", f"{root / 'web'}{sep}web",
         "--collect-all", "modal",
@@ -68,9 +70,11 @@ def main() -> None:
         elif sys.platform == "darwin" and icon_icns.exists():
             cmd.extend(["--icon", str(icon_icns)])
 
-    # Use windowed (no console) mode on Windows by default for a clean Desktop App experience
-    if os.name == "nt" and not args.console:
+    # Use windowed (no console) mode on Windows & macOS (.app bundle) by default
+    if (os.name == "nt" or sys.platform == "darwin") and not args.console:
         cmd.append("--windowed")
+    if is_mac_app:
+        cmd.extend(["--osx-bundle-identifier", "com.modalstudio.app"])
 
     if importlib.util.find_spec("webview") is not None:
         cmd.extend(["--collect-all", "webview"])
@@ -81,9 +85,15 @@ def main() -> None:
 
     cmd.append(str(root / "modal_studio.py"))
 
-    print(f"Building {args.name} for {platform.system()} ({'onedir' if args.onedir else 'onefile'})...")
+    mode_label = "macOS .app bundle" if is_mac_app else ("onedir" if use_onedir else "onefile")
+    print(f"Building {args.name} for {platform.system()} ({mode_label})...")
     subprocess.run(cmd, cwd=str(root), check=True)
-    out = root / "dist" / (f"{args.name}.exe" if os.name == "nt" and not args.onedir else args.name)
+    if is_mac_app:
+        out = root / "dist" / f"{args.name}.app"
+    elif os.name == "nt" and not use_onedir:
+        out = root / "dist" / f"{args.name}.exe"
+    else:
+        out = root / "dist" / args.name
     print(f"Build complete: {out}")
 
 

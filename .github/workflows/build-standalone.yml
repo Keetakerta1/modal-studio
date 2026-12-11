@@ -21,7 +21,7 @@ jobs:
           - runner: macos-latest
             os_label: macOS
             artifact_name: ModalStudio-macOS
-            bin_name: ModalStudio
+            bin_name: ModalStudio-macOS.zip
           - runner: ubuntu-latest
             os_label: Linux
             artifact_name: ModalStudio-Linux
@@ -43,6 +43,12 @@ jobs:
 
       - name: Build standalone binary
         run: python build_standalone.py --name ModalStudio
+
+      - name: Package macOS .app bundle
+        if: matrix.os_label == 'macOS'
+        run: |
+          codesign --force --deep --sign - "dist/ModalStudio.app"
+          ditto -c -k --sequesterRsrc --keepParent "dist/ModalStudio.app" "dist/ModalStudio-macOS.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
