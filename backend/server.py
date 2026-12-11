@@ -835,6 +835,14 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             self._send_json(run_modal(["volume", "create", name], env_name=env_name))
             return
 
+        if path == "/api/volume/delete":
+            name = str(body.get("name", "")).strip()
+            if not name:
+                self._send_json({"ok": False, "error": "Volume name is required."}, HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json(run_modal(["volume", "delete", "-y", name], env_name=env_name, timeout=30))
+            return
+
         if path == "/api/volume/put":
             name = str(body.get("name", "")).strip()
             local_path = str(body.get("local_path", "")).strip()

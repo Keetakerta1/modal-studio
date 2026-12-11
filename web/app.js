@@ -1131,10 +1131,13 @@ function renderVolumesSidebar() {
     const sizeText = (st && st.ok)
       ? formatSizeSmart(st.total_bytes || 0)
       : (volFm.allSizesLoading ? "…" : "›");
-    return `<button class="vol-list-item ${isActive ? "active" : ""}" onclick="selectVolume('${escapeHtml(name)}')" title="${escapeHtml(name)}${st && st.ok ? ` (${st.total_files || 0} files, ${formatSizeSmart(st.total_bytes || 0)})` : ""}">
-      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">💾 ${escapeHtml(name)}</span>
-      <span class="vol-size-badge">${escapeHtml(sizeText)}</span>
-    </button>`;
+    return `<div class="vol-list-item ${isActive ? "active" : ""}" role="button" tabindex="0" onclick="selectVolume('${escapeHtml(name)}')" title="${escapeHtml(name)}${st && st.ok ? ` (${st.total_files || 0} files, ${formatSizeSmart(st.total_bytes || 0)})` : ""}">
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;">💾 ${escapeHtml(name)}</span>
+      <span class="vol-item-right">
+        <span class="vol-size-badge">${escapeHtml(sizeText)}</span>
+        <button type="button" class="vol-del-btn" onclick="event.stopPropagation(); confirmDeleteVolume('${escapeHtml(name)}')" title="Delete volume ${escapeHtml(name)}">🗑️</button>
+      </span>
+    </div>`;
   }).join("");
 }
 
@@ -1847,6 +1850,57 @@ async function volDownloadItem(remotePath, isDir) {
     `⬇️ Downloading ${baseName} → ${pick.path}`,
     null
   );
+}
+
+function confirmDeleteVolume(volName) {
+  const st = (volFm.allSizes || {})[volName];
+  const meta = st && st.ok
+    ? ` (${st.total_files || 0} file${st.total_files === 1 ? "" : "s"}, ${formatSizeSmart(st.total_bytes || 0)})`
+    : "";
+  openModal(
+    "🗑️ Delete Entire Volume",
+    `<p style="font-size:14px;">Permanently delete volume <span class="mono"><b>${escapeHtml(volName)}</b></span>${escapeHtml(meta)} and <b>all files inside it</b>?</p>
+     <p style="font-size:12px; color:var(--danger); margin-top:8px;">This action cannot be undone.</p>
+     <div class="form-group" style="margin-top:14px; margin-bottom:0;">
+       <label>Type <span class="mono" style="color:var(--text-primary);">${escapeHtml(volName)}</span> to confirm</label>
+       <input type="text" id="confirm-del-vol-input" placeholder="${escapeHtml(volName)}" autocomplete="off" oninput="document.getElementById('btn-confirm-del-vol').disabled = (this.value.trim() !== '${escapeHtml(volName)}')" />
+     </div>`,
+    `<button class="btn" onclick="closeModal()">Cancel</button>
+     <button class="btn btn-danger" id="btn-confirm-del-vol" disabled onclick="executeDeleteVolume('${escapeHtml(volName)}')">Delete Volume Permanently</button>`
+  );
+  setTimeout(() => document.getElementById("confirm-del-vol-input")?.focus(), 40);
+}
+
+async function executeDeleteVolume(volName) {
+  closeModal();
+  if (state.demoMode) {
+    DEMO_DATA.volumes = DEMO_DATA.volumes.filter(v => getField(v, ["name", "volume_name"]) !== volName);
+    if (volFm.allSizes) delete volFm.allSizes[volName];
+    clearVolumeStatsCache(volName);
+    if (volFm.selectedVolume === volName) volFm.selectedVolume = "";
+    toast("Demo: Deleted volume " + volName);
+    await loadVolumes(false);
+    return;
+  }
+  toast("Deleting volume " + volName + "...");
+  const res = await api("/api/volume/delete", {
+    method: "POST",
+    body: JSON.stringify({ name: volName, env: state.env }),
+  });
+  logCommand(`modal volume delete -y ${volName}`, res.ok);
+  if (!res.ok) {
+    toast("Failed to delete volume: " + (res.error || res.stderr || "unknown error"), "error");
+    return;
+  }
+  if (volFm.allSizes) delete volFm.allSizes[volName];
+  clearVolumeStatsCache(volName);
+  if (volFm.selectedVolume === volName) {
+    volFm.selectedVolume = "";
+    volFm.currentPath = "/";
+    volFm.entries = [];
+  }
+  toast("Deleted volume: " + volName);
+  await loadVolumes(false);
 }
 
 function confirmVolDelete(remotePath, name, isDir) {

@@ -1619,3 +1619,34 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
 .vol-list-item.active .vol-size-badge {
   color: var(--accent);
 }
+
+.vol-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.vol-del-btn {
+  opacity: 0;
+  pointer-events: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--danger);
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.vol-list-item:hover .vol-del-btn,
+.vol-list-item.active .vol-del-btn,
+.vol-del-btn:focus {
+  opacity: 0.78;
+  pointer-events: auto;
+}
+.vol-del-btn:hover {
+  opacity: 1 !important;
+  background: var(--danger-soft);
+  border-color: rgba(248, 113, 113, 0.35);
+}
