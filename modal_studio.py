@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import List
 
 from backend.config import LOG_FILE, RUNTIME_INFO, append_log
-from backend.server import ModalStudioHandler, terminate_active_processes
+from backend.server import ModalStudioHandler, get_active_run_commands, terminate_active_processes
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
@@ -136,6 +136,41 @@ def _apply_windows_titlebar_icon(icon_ico: Path) -> None:
         pass
 
 
+def _confirm_close_if_busy(win) -> bool:
+    """Ask confirmation before closing the Desktop App if serve/run/deploy tasks are still active."""
+    active = get_active_run_commands()
+    if not active:
+        return True
+    shown = active[:3]
+    lines = "\n".join(f"• {c[:90]}" for c in shown)
+    if len(active) > 3:
+        lines += f"\n• ...and {len(active) - 3} more"
+    noun = "task is" if len(active) == 1 else "tasks are"
+    msg = (
+        f"{len(active)} active {noun} still running:\n\n"
+        f"{lines}\n\n"
+        "Closing Modal Studio will stop them immediately. Are you sure you want to exit?"
+    )
+    if os.name == "nt":
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, "Modal Studio")
+            MB_YESNO = 0x00000004
+            MB_ICONWARNING = 0x00000030
+            MB_DEFBUTTON2 = 0x00000100
+            MB_SYSTEMMODAL = 0x00001000
+            IDYES = 6
+            res = user32.MessageBoxW(hwnd or 0, msg, "Modal Studio — Active Tasks Running", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SYSTEMMODAL)
+            return res == IDYES
+        except Exception:
+            return True
+    try:
+        return bool(win.create_confirmation_dialog("Modal Studio — Active Tasks Running", msg))
+    except Exception:
+        return True
+
+
 def _resolve_asset_path(rel_path: str) -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
     return base / rel_path
@@ -220,6 +255,10 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
             maximized=start_maximized,
             background_color="#090d11",
         )
+        try:
+            win.events.closing += lambda: _confirm_close_if_busy(win)
+        except Exception:
+            pass
         if os.name == "nt" and icon_ico.exists():
             try:
                 win.events.shown += lambda: _apply_windows_titlebar_icon(icon_ico)

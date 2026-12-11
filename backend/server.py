@@ -45,7 +45,7 @@ from backend.modal_cli import (
 
 _NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
 _ACTIVE_PROCS_LOCK = threading.Lock()
-_ACTIVE_PROCS: set[subprocess.Popen] = set()
+_ACTIVE_PROCS: Dict[subprocess.Popen, str] = {}
 
 
 def _kill_process_tree(proc: subprocess.Popen) -> None:
@@ -81,10 +81,25 @@ def _kill_process_tree(proc: subprocess.Popen) -> None:
                 pass
 
 
+def get_active_run_commands() -> List[str]:
+    """Return active non-log streaming commands (e.g. modal serve, deploy, run) still running."""
+    active: List[str] = []
+    with _ACTIVE_PROCS_LOCK:
+        dead = [p for p in _ACTIVE_PROCS if p.poll() is not None]
+        for p in dead:
+            _ACTIVE_PROCS.pop(p, None)
+        for cmd_str in _ACTIVE_PROCS.values():
+            low = cmd_str.lower()
+            if low.startswith("modal app logs") or low.startswith("modal container logs"):
+                continue
+            active.append(cmd_str)
+    return active
+
+
 def terminate_active_processes() -> None:
     """Cleanly terminate all active streaming child processes (e.g. modal serve/run) on app exit."""
     with _ACTIVE_PROCS_LOCK:
-        procs = list(_ACTIVE_PROCS)
+        procs = list(_ACTIVE_PROCS.keys())
         _ACTIVE_PROCS.clear()
     for p in procs:
         _kill_process_tree(p)
@@ -167,7 +182,7 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         captured_tail: List[str] = []
         client_disconnected = False
         with _ACTIVE_PROCS_LOCK:
-            _ACTIVE_PROCS.add(proc)
+            _ACTIVE_PROCS[proc] = display_cmd
         try:
             assert proc.stdout is not None
             while True:
@@ -198,7 +213,7 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             emit_raw("error", event="done")
         finally:
             with _ACTIVE_PROCS_LOCK:
-                _ACTIVE_PROCS.discard(proc)
+                _ACTIVE_PROCS.pop(proc, None)
             _kill_process_tree(proc)
             if cleanup_batch:
                 cleanup_staging_batch(cleanup_batch)
