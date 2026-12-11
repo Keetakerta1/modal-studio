@@ -290,7 +290,11 @@
           <div class="panel" style="margin-bottom:0;">
             <div class="panel-header" style="padding:13px 14px;">
               <div class="panel-title" style="font-size:14px;">💾 Volumes</div>
-              <button class="btn btn-sm" onclick="loadVolumes()" title="Refresh volumes">🔄</button>
+              <button class="btn btn-sm" onclick="loadVolumes(true)" title="Refresh volumes & recalculate sizes">🔄</button>
+            </div>
+            <div class="vol-total-bar" id="vol-total-summary">
+              <span class="vol-total-label">Total Storage</span>
+              <span class="vol-total-value mono" id="vol-total-value">—</span>
             </div>
             <div style="padding:10px 10px 4px; display:flex; flex-direction:column; gap:8px;">
               <input type="text" id="vol-search-input" placeholder="Search volumes..." style="width:100%; padding:7px 10px; font-size:12.5px;" />

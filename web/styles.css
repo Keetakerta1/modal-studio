@@ -1498,3 +1498,38 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
   .topbar-actions .btn-icon-label .btn-lbl { display: none; }
   .topbar-actions .btn-icon-label { padding: 0 9px; }
 }
+
+.vol-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 8px 10px 2px;
+  border-radius: var(--radius-sm);
+  background: rgba(62, 224, 123, 0.06);
+  border: 1px solid rgba(62, 224, 123, 0.18);
+  font-size: 12px;
+}
+.vol-total-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.vol-total-value {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.vol-size-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+.vol-list-item.active .vol-size-badge {
+  color: var(--accent);
+}

@@ -424,6 +424,34 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
             self._send_json(_compute_volume_stats(name, vol_path, env_name=env_name))
             return
 
+        if path == "/api/volumes/sizes":
+            raw_names = (qs.get("names", [""])[0] or "").strip()
+            names = [n.strip() for n in raw_names.split(",") if n.strip()]
+            if not names:
+                self._send_json({"ok": True, "total_bytes": 0, "total_files": 0, "volumes": {}})
+                return
+            results: Dict[str, Any] = {}
+            total_bytes = 0
+            total_files = 0
+            with ThreadPoolExecutor(max_workers=min(6, len(names))) as pool:
+                futs = {pool.submit(_compute_volume_stats, n, "/", env_name): n for n in names}
+                for fut, n in futs.items():
+                    try:
+                        st = fut.result(timeout=45)
+                    except Exception as exc:
+                        st = {"ok": False, "error": str(exc)}
+                    results[n] = st
+                    if st.get("ok"):
+                        total_bytes += int(st.get("total_bytes") or 0)
+                        total_files += int(st.get("total_files") or 0)
+            self._send_json({
+                "ok": True,
+                "total_bytes": total_bytes,
+                "total_files": total_files,
+                "volumes": results,
+            })
+            return
+
         if path == "/api/fs/browse":
             dir_path = (qs.get("path", [""])[0] or "").strip()
             py_only = (qs.get("py_only", ["0"])[0] or "0") == "1"

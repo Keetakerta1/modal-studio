@@ -1086,6 +1086,31 @@ function formatSizeSmart(val) {
   return String(val);
 }
 
+function renderVolumesTotalSummary() {
+  const valEl = document.getElementById("vol-total-value");
+  if (!valEl) return;
+  if (!state.volumes.length) {
+    valEl.textContent = "0 B";
+    return;
+  }
+  if (volFm.allSizesLoading) {
+    valEl.textContent = "Calculating...";
+    return;
+  }
+  const map = volFm.allSizes || {};
+  let totalBytes = 0;
+  let knownCount = 0;
+  state.volumes.forEach(v => {
+    const name = getField(v, ["name", "volume_name"]);
+    const st = map[name];
+    if (st && st.ok) {
+      totalBytes += Number(st.total_bytes || 0);
+      knownCount += 1;
+    }
+  });
+  valEl.textContent = knownCount > 0 ? formatSizeSmart(totalBytes) : "—";
+}
+
 function renderVolumesSidebar() {
   const listEl = document.getElementById("volumes-sidebar-list");
   const q = (document.getElementById("vol-search-input")?.value || "").toLowerCase();
@@ -1093,21 +1118,78 @@ function renderVolumesSidebar() {
     const name = String(getField(v, ["name", "volume_name"], "")).toLowerCase();
     return !q || name.includes(q);
   });
+  renderVolumesTotalSummary();
   if (!filtered.length) {
     listEl.innerHTML = `<div class="empty-state" style="padding:24px 10px;">No matching volumes.</div>`;
     return;
   }
+  const sizeMap = volFm.allSizes || {};
   listEl.innerHTML = filtered.map(v => {
     const name = getField(v, ["name", "volume_name"]);
     const isActive = volFm.selectedVolume === name;
-    return `<button class="vol-list-item ${isActive ? "active" : ""}" onclick="selectVolume('${escapeHtml(name)}')">
+    const st = sizeMap[name];
+    const sizeText = (st && st.ok)
+      ? formatSizeSmart(st.total_bytes || 0)
+      : (volFm.allSizesLoading ? "…" : "›");
+    return `<button class="vol-list-item ${isActive ? "active" : ""}" onclick="selectVolume('${escapeHtml(name)}')" title="${escapeHtml(name)}${st && st.ok ? ` (${st.total_files || 0} files, ${formatSizeSmart(st.total_bytes || 0)})` : ""}">
       <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">💾 ${escapeHtml(name)}</span>
-      <span style="font-size:11px; opacity:0.65;">›</span>
+      <span class="vol-size-badge">${escapeHtml(sizeText)}</span>
     </button>`;
   }).join("");
 }
 
-async function loadVolumes() {
+async function loadAllVolumeSizes(force = false) {
+  const names = state.volumes
+    .map(v => getField(v, ["name", "volume_name"]))
+    .filter(n => n && n !== "—");
+  if (!names.length) {
+    volFm.allSizes = {};
+    volFm.allSizesLoading = false;
+    renderVolumesSidebar();
+    return;
+  }
+  if (state.demoMode) {
+    volFm.allSizes = {};
+    names.forEach((n, idx) => {
+      volFm.allSizes[n] = { ok: true, total_bytes: (idx + 1) * 4509715660, total_files: idx + 3 };
+    });
+    volFm.allSizesLoading = false;
+    renderVolumesSidebar();
+    return;
+  }
+  if (!force && volFm.allSizes && names.every(n => volFm.allSizes[n] && volFm.allSizes[n].ok)) {
+    renderVolumesSidebar();
+    return;
+  }
+  volFm.allSizesLoading = true;
+  renderVolumesSidebar();
+  try {
+    const q = new URLSearchParams({ names: names.join(","), env: state.env || "" });
+    const res = await api("/api/volumes/sizes?" + q.toString());
+    if (res && res.ok && res.volumes) {
+      volFm.allSizes = { ...(volFm.allSizes || {}), ...res.volumes };
+      if (!volFm.statsCache) volFm.statsCache = {};
+      Object.entries(res.volumes).forEach(([vname, st]) => {
+        if (st && st.ok) {
+          volFm.statsCache[`${vname}::/`] = st;
+          if (volFm.selectedVolume === vname && volFm.currentPath === "/") {
+            volFm.stats = st;
+            volFm.statsLoading = false;
+            renderVolumeEntries();
+          }
+        }
+      });
+    }
+  } catch (_) {}
+  volFm.allSizesLoading = false;
+  renderVolumesSidebar();
+}
+
+async function loadVolumes(forceSizes = false) {
+  if (forceSizes) {
+    volFm.allSizes = {};
+    clearVolumeStatsCache();
+  }
   if (state.demoMode) {
     state.volumes = [...DEMO_DATA.volumes];
   } else {
@@ -1118,6 +1200,7 @@ async function loadVolumes() {
   document.getElementById("badge-volumes").textContent = state.volumes.length;
   document.getElementById("stat-volumes").textContent = state.volumes.length;
   renderVolumesSidebar();
+  loadAllVolumeSizes(forceSizes);
   if (!volFm.selectedVolume && state.volumes.length > 0) {
     const firstName = getField(state.volumes[0], ["name", "volume_name"]);
     if (firstName && firstName !== "—") selectVolume(firstName);
