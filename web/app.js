@@ -3218,7 +3218,8 @@ function startBrowserLoginFlow() {
     if (m && urlBox && linkEl) {
       linkEl.href = m[0];
       urlBox.style.display = "block";
-      if (!openedUrl) {
+      const isLocalHost = ["127.0.0.1", "localhost", "::1"].includes(window.location.hostname);
+      if (!openedUrl && !isLocalHost) {
         openedUrl = true;
         window.open(m[0], "_blank", "noopener,noreferrer");
       }
