@@ -79,7 +79,7 @@ body {
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  padding-bottom: 16px;
+  padding-bottom: 8px;
   padding-right: 2px;
 }
 
@@ -157,13 +157,13 @@ img.brand-logo {
 }
 
 .sidebar-footer {
-  margin-top: auto;
+  margin-top: 0;
   flex-shrink: 0;
-  padding-top: 14px;
+  padding: 12px 0 14px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .status-pill {
@@ -1737,7 +1737,10 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
   .brand { padding: 2px 8px 12px; margin-bottom: 8px; }
   .nav-group-label { padding: 6px 10px 4px; }
   .nav-item { padding: 8px 10px; margin-bottom: 2px; font-size: 13.5px; }
-  .sidebar-footer { padding-top: 10px; gap: 8px; }
+  .sidebar-footer { padding: 10px 0 12px; gap: 6px; }
+  .sidebar-credit-card { padding: 8px 10px; gap: 4px; }
+  .status-pill { padding: 7px 10px; }
+  .demo-toggle { padding: 6px 10px; }
   .topbar { height: 58px; }
 }
 @media (max-height: 460px) {
