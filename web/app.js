@@ -1038,6 +1038,8 @@ async function refreshLiveFast(silent = true) {
       }
       const lbl = document.getElementById("last-sync-label");
       if (lbl && data.ts) lbl.textContent = `Synced ${data.ts}`;
+      const refBtn = document.getElementById("btn-refresh");
+      if (refBtn && data.ts) refBtn.title = `Refresh workspace data (Synced ${data.ts})`;
     }
   } catch {}
   finally {
@@ -2250,7 +2252,28 @@ document.querySelectorAll(".nav-item").forEach(btn => {
 });
 
 document.getElementById("btn-refresh").addEventListener("click", refreshAll);
-document.getElementById("btn-quick-deploy").addEventListener("click", () => switchView("deploy"));
+const _qdBtn = document.getElementById("btn-quick-deploy");
+if (_qdBtn) _qdBtn.addEventListener("click", () => switchView("deploy"));
+const _moreBtn = document.getElementById("btn-topbar-more");
+const _moreMenu = document.getElementById("topbar-more-menu");
+if (_moreBtn && _moreMenu) {
+  const closeMore = () => {
+    _moreMenu.classList.remove("open");
+    _moreBtn.setAttribute("aria-expanded", "false");
+  };
+  _moreBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = _moreMenu.classList.toggle("open");
+    _moreBtn.setAttribute("aria-expanded", String(isOpen));
+  });
+  _moreMenu.addEventListener("click", closeMore);
+  document.addEventListener("click", (e) => {
+    if (!_moreMenu.contains(e.target) && e.target !== _moreBtn) closeMore();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMore();
+  });
+}
 document.getElementById("app-search").addEventListener("input", renderApps);
 document.getElementById("app-state-filter").addEventListener("change", renderApps);
 document.getElementById("exec-mode").addEventListener("change", updateCmdPreview);

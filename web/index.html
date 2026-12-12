@@ -99,7 +99,7 @@
           <select id="env-select" title="Modal Environment">
             <option value="">Env: default</option>
           </select>
-          <select id="autorefresh-select" title="Live Auto-Refresh for Apps & Containers">
+          <select id="autorefresh-select" title="Live Auto-Refresh for Apps &amp; Containers">
             <option value="3">Live: 3s</option>
             <option value="5" selected>Live: 5s</option>
             <option value="10">Live: 10s</option>
@@ -107,14 +107,15 @@
             <option value="0">Live: Off</option>
           </select>
         </div>
-        <span class="mono topbar-sync" id="last-sync-label" title="Last Apps & Containers sync"></span>
-        <span class="live-status-pill" id="topbar-running-pill" style="cursor:pointer;" onclick="switchView('containers')" title="Click to view running containers">🧊 0 running</span>
-        <span class="topbar-divider" aria-hidden="true"></span>
         <div class="topbar-actions">
-          <button class="btn btn-icon-label" id="btn-health-check" title="Health Check — Run Modal workspace diagnostics"><span class="btn-ico">🩺</span><span class="btn-lbl">Health</span></button>
-          <button class="btn btn-icon-label" id="btn-export-log" title="Export Log — Download diagnostic log"><span class="btn-ico">📥</span><span class="btn-lbl">Log</span></button>
-          <button class="btn btn-icon-label" id="btn-refresh" title="Refresh workspace data"><span class="btn-ico">🔄</span><span class="btn-lbl">Refresh</span></button>
-          <button class="btn btn-primary btn-icon-label" id="btn-quick-deploy" title="New Deploy"><span class="btn-ico">🚀</span><span class="btn-lbl">New Deploy</span></button>
+          <button class="btn btn-icon-only" id="btn-refresh" title="Refresh workspace data">🔄</button>
+          <div class="topbar-more-wrap">
+            <button class="btn btn-icon-only" id="btn-topbar-more" title="Diagnostics &amp; Tools" aria-haspopup="true" aria-expanded="false">⋯</button>
+            <div class="topbar-more-menu" id="topbar-more-menu" role="menu">
+              <button class="topbar-menu-item" id="btn-health-check" role="menuitem"><span>🩺</span> Health Check</button>
+              <button class="topbar-menu-item" id="btn-export-log" role="menuitem"><span>📥</span> Export Diagnostic Log</button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
