@@ -13,6 +13,9 @@ Usage:
 import argparse
 import multiprocessing
 import os
+import subprocess
+import secrets
+import json
 import platform
 import signal
 import socket
@@ -107,6 +110,15 @@ def _acquire_single_instance_or_focus() -> bool:
         lock_fp.flush()
         _SINGLE_INSTANCE_HANDLE = lock_fp
     except OSError:
+        if sys.platform == "darwin":
+            try:
+                subprocess.Popen(
+                    ["osascript", "-e", 'tell application "ModalStudio" to activate'],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                pass
         return False
     except Exception:
         pass
@@ -211,6 +223,59 @@ def _detect_window_geometry(webview_mod) -> tuple[int, int, bool]:
     return (w, h, False)
 
 
+_WINDOW_STATE_FILE = Path.home() / ".modal_studio" / "window.json"
+
+
+def _load_window_state(webview_mod) -> dict:
+    try:
+        if not _WINDOW_STATE_FILE.exists():
+            return {}
+        data = json.loads(_WINDOW_STATE_FILE.read_text(encoding="utf-8"))
+        w = int(data.get("width", 0))
+        h = int(data.get("height", 0))
+        x = data.get("x")
+        y = data.get("y")
+        if w < 900 or h < 600:
+            return {}
+        screens = getattr(webview_mod, "screens", None) or []
+        if x is not None and y is not None:
+            x, y = int(x), int(y)
+            if screens:
+                visible = False
+                for s in screens:
+                    sx = int(getattr(s, "x", 0) or 0)
+                    sy = int(getattr(s, "y", 0) or 0)
+                    sw = int(getattr(s, "width", 0) or 0)
+                    sh = int(getattr(s, "height", 0) or 0)
+                    if sx - 120 <= x < sx + sw - 120 and sy - 40 <= y < sy + sh - 80:
+                        visible = True
+                        break
+                if not visible:
+                    x, y = None, None
+            elif x < -100 or y < -40:
+                x, y = None, None
+        return {"width": w, "height": h, "x": x, "y": y}
+    except Exception:
+        return {}
+
+
+def _save_window_state(win) -> None:
+    try:
+        w = int(getattr(win, "width", 0) or 0)
+        h = int(getattr(win, "height", 0) or 0)
+        x = getattr(win, "x", None)
+        y = getattr(win, "y", None)
+        if w >= 900 and h >= 600:
+            _WINDOW_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            payload = {"width": w, "height": h}
+            if x is not None and y is not None:
+                payload["x"] = int(x)
+                payload["y"] = int(y)
+            _WINDOW_STATE_FILE.write_text(json.dumps(payload), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) -> bool:
     """Launch a native Desktop App window using pywebview. Returns False if unavailable."""
     try:
@@ -238,6 +303,14 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
     webview.settings["ALLOW_DOWNLOADS"] = True
 
     win_w, win_h, start_maximized = _detect_window_geometry(webview)
+    saved_state = _load_window_state(webview)
+    win_x, win_y = None, None
+    if saved_state:
+        win_w = saved_state["width"]
+        win_h = saved_state["height"]
+        win_x = saved_state.get("x")
+        win_y = saved_state.get("y")
+        start_maximized = False
     icon_png = _resolve_asset_path("assets/icon.png")
     start_kwargs = {"private_mode": False, "storage_path": str(storage_dir)}
     if icon_png.exists() and sys.platform.startswith("linux"):
@@ -245,9 +318,7 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
 
     icon_ico = _resolve_asset_path("assets/icon.ico")
     try:
-        win = webview.create_window(
-            "Modal Studio",
-            local_url,
+        create_kwargs = dict(
             width=win_w,
             height=win_h,
             min_size=(900, 600),
@@ -255,8 +326,19 @@ def _launch_desktop_window(local_url: str, server: ReusableThreadingHTTPServer) 
             maximized=start_maximized,
             background_color="#090d11",
         )
+        if win_x is not None and win_y is not None:
+            create_kwargs["x"] = win_x
+            create_kwargs["y"] = win_y
+        win = webview.create_window("Modal Studio", local_url, **create_kwargs)
+
+        def _on_closing():
+            if not _confirm_close_if_busy(win):
+                return False
+            _save_window_state(win)
+            return True
+
         try:
-            win.events.closing += lambda: _confirm_close_if_busy(win)
+            win.events.closing += _on_closing
         except Exception:
             pass
         if os.name == "nt" and icon_ico.exists():
@@ -293,6 +375,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8765, help="Port to listen on (default: 8765)")
     parser.add_argument("--web", action="store_true", help="Run in web browser mode instead of Desktop App window")
     parser.add_argument("--no-browser", action="store_true", help="Do not automatically open browser (implies --web)")
+    parser.add_argument("--token", default="", help="Access token for LAN mode (auto-generated when --lan is used)")
     args = parser.parse_args()
 
     use_desktop = not (args.web or args.no_browser or args.lan)
@@ -312,14 +395,17 @@ def main() -> None:
             raise
 
     actual_port = int(server.server_address[1])
-    local_url = f"http://{local_host}:{actual_port}"
-    lan_urls = [f"http://{ip}:{actual_port}" for ip in get_lan_ips()] if is_lan else []
+    auth_token = args.token.strip() or (secrets.token_urlsafe(12) if is_lan else "")
+    tok_qs = f"/?token={auth_token}" if auth_token else ""
+    local_url = f"http://{local_host}:{actual_port}{tok_qs}"
+    lan_urls = [f"http://{ip}:{actual_port}{tok_qs}" for ip in get_lan_ips()] if is_lan else []
 
     RUNTIME_INFO.update({
         "host": bind_host,
         "port": actual_port,
         "lan": is_lan,
         "lan_urls": lan_urls,
+        "auth_token": auth_token,
         "os": platform.system(),
         "desktop": use_desktop,
     })
@@ -349,7 +435,9 @@ def main() -> None:
                     print(f"  LAN URL    : {u}")
             else:
                 print(f"  LAN Bind   : http://0.0.0.0:{actual_port} (check your machine's LAN IP)")
-            print("  Security   : LAN mode exposes local CLI & file controls to your network.")
+            if auth_token:
+                print(f"  LAN Token  : {auth_token} (included in URLs above)")
+            print("  Security   : LAN mode is protected by an access token; share the URL only with trusted devices.")
         print(f"  Log File   : {LOG_FILE}")
         print("  Press Ctrl+C to stop.")
         print("============================================================")

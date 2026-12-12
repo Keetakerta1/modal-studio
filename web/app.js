@@ -975,11 +975,6 @@ function updateAppsUI() {
 function updateContainersUI() {
   document.getElementById("badge-containers").textContent = state.containers.length;
   document.getElementById("stat-containers").textContent = state.containers.length;
-  const topPill = document.getElementById("topbar-running-pill");
-  if (topPill) {
-    topPill.className = "live-status-pill" + (state.containers.length > 0 ? " running" : "");
-    topPill.textContent = `🧊 ${state.containers.length} running`;
-  }
   const wrap = document.getElementById("containers-table-wrap");
   if (!state.containers.length) {
     wrap.innerHTML = `<div class="empty-state">No running containers right now.</div>`;
@@ -1036,8 +1031,6 @@ async function refreshLiveFast(silent = true) {
         state.containers = data.containers.items || [];
         updateContainersUI();
       }
-      const lbl = document.getElementById("last-sync-label");
-      if (lbl && data.ts) lbl.textContent = `Synced ${data.ts}`;
       const refBtn = document.getElementById("btn-refresh");
       if (refBtn && data.ts) refBtn.title = `Refresh workspace data (Synced ${data.ts})`;
     }
@@ -1952,15 +1945,19 @@ async function loadSecrets() {
     return;
   }
   wrap.innerHTML = `<table>
-    <thead><tr><th>Secret Name</th><th>Created</th><th>Security</th></tr></thead>
+    <thead><tr><th>Secret Name</th><th>Created</th><th>Security</th><th style="text-align:right;">Actions</th></tr></thead>
     <tbody>
       ${state.secrets.map(s => {
         const name = getField(s, ["name", "secret_name"]);
         const created = getField(s, ["created_at", "created"]);
+        const safeArg = escapeHtml(JSON.stringify(name));
         return `<tr>
           <td style="font-weight:600;">🔐 ${escapeHtml(name)}</td>
           <td class="mono" style="color:var(--text-secondary);">${escapeHtml(created)}</td>
           <td><span class="badge badge-gray">Values hidden by Modal</span></td>
+          <td style="text-align:right;">
+            <button class="btn btn-sm btn-danger" onclick="confirmDeleteSecret(${safeArg})" title="Delete secret permanently">🗑️ Delete</button>
+          </td>
         </tr>`;
       }).join("")}
     </tbody>
@@ -2252,8 +2249,6 @@ document.querySelectorAll(".nav-item").forEach(btn => {
 });
 
 document.getElementById("btn-refresh").addEventListener("click", refreshAll);
-const _qdBtn = document.getElementById("btn-quick-deploy");
-if (_qdBtn) _qdBtn.addEventListener("click", () => switchView("deploy"));
 const _moreBtn = document.getElementById("btn-topbar-more");
 const _moreMenu = document.getElementById("topbar-more-menu");
 if (_moreBtn && _moreMenu) {
@@ -3538,3 +3533,102 @@ async function submitTokenLogin() {
     toast(res.error || "Failed to save Modal token.", "err");
   }
 }
+
+function confirmDeleteSecret(secretName) {
+  openModal(
+    `🗑️ Delete Secret: ${secretName}`,
+    `<div style="display:flex; flex-direction:column; gap:14px;">
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(248,113,113,0.1); border:1px solid rgba(248,113,113,0.32); color:#fecaca; font-size:13px; line-height:1.5;">
+        <strong>Permanent Action:</strong> Deleting secret <span class="mono" style="color:#fff;">${escapeHtml(secretName)}</span> will permanently remove all its environment variables. Apps depending on it may fail until updated.
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label for="confirm-del-sec-input">Type <strong class="mono" style="color:var(--text-primary);">${escapeHtml(secretName)}</strong> to confirm:</label>
+        <input type="text" id="confirm-del-sec-input" placeholder="${escapeHtml(secretName)}" autocomplete="off" />
+      </div>
+    </div>`,
+    `<button class="btn" onclick="closeModal()">Cancel</button>
+     <button class="btn btn-danger" id="btn-confirm-del-sec" disabled>🗑️ Delete Secret Permanently</button>`
+  );
+  const input = document.getElementById("confirm-del-sec-input");
+  const btn = document.getElementById("btn-confirm-del-sec");
+  if (input && btn) {
+    input.focus();
+    input.addEventListener("input", () => {
+      btn.disabled = input.value.trim() !== secretName;
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !btn.disabled) btn.click();
+    });
+    btn.addEventListener("click", () => executeDeleteSecret(secretName, btn));
+  }
+}
+
+async function executeDeleteSecret(secretName, btn) {
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Deleting...";
+  }
+  if (state.demoMode) {
+    DEMO_DATA.secrets = DEMO_DATA.secrets.filter(s => getField(s, ["name", "secret_name"]) !== secretName);
+    closeModal();
+    toast(`Deleted secret "${secretName}" (Demo Mode)`, "ok");
+    await loadSecrets();
+    return;
+  }
+  const res = await api("/api/secret/delete", {
+    method: "POST",
+    body: JSON.stringify({ name: secretName, env: state.env }),
+  });
+  if (res.ok) {
+    closeModal();
+    toast(`Deleted secret "${secretName}"`, "ok");
+    await loadSecrets();
+  } else {
+    toast(res.error || `Failed to delete secret "${secretName}"`, "err");
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🗑️ Delete Secret Permanently";
+    }
+  }
+}
+
+// Global Keyboard Shortcuts (Ctrl/Cmd+R refresh, Ctrl/Cmd+1..8 switch tabs, / search)
+document.addEventListener("keydown", (e) => {
+  const modalOpen = document.getElementById("modal-backdrop")?.classList.contains("open");
+  if (modalOpen) return;
+  const isMod = e.ctrlKey || e.metaKey;
+  if (isMod && !e.shiftKey && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === "r") {
+      e.preventDefault();
+      refreshAll();
+      toast("Refreshing workspace...", "ok");
+      return;
+    }
+    const viewOrder = ["dashboard", "apps", "containers", "deploy", "billing", "volumes", "secrets", "console"];
+    const idx = parseInt(e.key, 10);
+    if (idx >= 1 && idx <= viewOrder.length) {
+      e.preventDefault();
+      switchView(viewOrder[idx - 1]);
+      return;
+    }
+  }
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  const isTyping = tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable;
+  if (!isTyping && !isMod && !e.altKey && e.key === "/") {
+    const activeView = document.querySelector(".view.active")?.id || "";
+    const searchMap = {
+      "view-apps": "app-search",
+      "view-volumes": "vol-file-filter",
+      "view-console": "history-search",
+      "view-deploy": "live-filter-input",
+    };
+    const targetId = searchMap[activeView];
+    const el = targetId ? document.getElementById(targetId) : null;
+    if (el) {
+      e.preventDefault();
+      el.focus();
+      el.select();
+    }
+  }
+});

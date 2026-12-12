@@ -2,6 +2,8 @@
 
 import datetime
 import hashlib
+import hmac
+from http.cookies import SimpleCookie
 import json
 import os
 import re
@@ -216,7 +218,30 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_static_file(self, file_path: Path, content_type: str) -> None:
+    def _check_auth(self, qs: Optional[Dict[str, List[str]]] = None) -> bool:
+        token = str(RUNTIME_INFO.get("auth_token") or "").strip()
+        if not token:
+            return True
+        hdr = (self.headers.get("X-Modal-Studio-Token") or "").strip()
+        if hdr and hmac.compare_digest(hdr, token):
+            return True
+        if qs:
+            q_tok = (qs.get("token", [""])[0] or "").strip()
+            if q_tok and hmac.compare_digest(q_tok, token):
+                return True
+        raw_cookie = self.headers.get("Cookie") or ""
+        if raw_cookie:
+            try:
+                c = SimpleCookie()
+                c.load(raw_cookie)
+                m = c.get("modal_studio_token")
+                if m and hmac.compare_digest(m.value, token):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _send_static_file(self, file_path: Path, content_type: str, set_auth_cookie: str = "") -> None:
         if not file_path.exists() or not file_path.is_file():
             self._send_json({"ok": False, "error": f"Static asset not found: {file_path.name}"}, HTTPStatus.NOT_FOUND)
             return
@@ -225,6 +250,8 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(body)))
+        if set_auth_cookie:
+            self.send_header("Set-Cookie", f"modal_studio_token={set_auth_cookie}; HttpOnly; SameSite=Lax; Path=/")
         self.end_headers()
         self.wfile.write(body)
 
@@ -323,7 +350,10 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         env_name = (qs.get("env", [""])[0] or "").strip()
 
         if path in ("/", "/index.html"):
-            self._send_static_file(WEB_DIR / "index.html", "text/html; charset=utf-8")
+            auth_tok = str(RUNTIME_INFO.get("auth_token") or "").strip()
+            q_tok = (qs.get("token", [""])[0] or "").strip()
+            cookie_val = auth_tok if (auth_tok and q_tok and hmac.compare_digest(q_tok, auth_tok)) else ""
+            self._send_static_file(WEB_DIR / "index.html", "text/html; charset=utf-8", set_auth_cookie=cookie_val)
             return
 
         if path == "/static/styles.css":
@@ -340,6 +370,10 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
 
         if path == "/favicon.ico":
             self._send_static_file(WEB_DIR / "favicon.ico", "image/x-icon")
+            return
+
+        if path.startswith("/api/") and not self._check_auth(qs):
+            self._send_json({"ok": False, "error": "Unauthorized: LAN access token required."}, HTTPStatus.UNAUTHORIZED)
             return
 
         if path == "/api/status":
@@ -734,6 +768,10 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        qs_post = urllib.parse.parse_qs(parsed.query)
+        if path.startswith("/api/") and not self._check_auth(qs_post):
+            self._send_json({"ok": False, "error": "Unauthorized: LAN access token required."}, HTTPStatus.UNAUTHORIZED)
+            return
 
         if path == "/api/volume/stage-file":
             qs = urllib.parse.parse_qs(parsed.query)
@@ -887,6 +925,14 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
                 return
             valid_pairs = [str(p).strip() for p in pairs if "=" in str(p)]
             self._send_json(run_modal(["secret", "create", name, *valid_pairs], env_name=env_name))
+            return
+
+        if path == "/api/secret/delete":
+            name = str(body.get("name", "")).strip()
+            if not name:
+                self._send_json({"ok": False, "error": "Secret name is required."}, HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json(run_modal(["secret", "delete", "-y", name], env_name=env_name, timeout=30))
             return
 
         if path == "/api/cli/run":
