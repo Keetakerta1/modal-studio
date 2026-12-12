@@ -141,7 +141,7 @@ img.brand-logo {
   border-color: var(--accent-border);
 }
 
-.nav-left { display: flex; align-items: center; gap: 10px; }
+.nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .nav-badge {
   font-size: 11px;
@@ -1632,8 +1632,38 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
   .topbar-sync { display: none; }
 }
 @media (max-width: 1240px) {
-  .topbar-actions .btn-icon-label .btn-lbl { display: none; }
-  .topbar-actions .btn-icon-label { padding: 0 9px; }
+  .topbar-actions .btn-icon-label:not(.btn-primary) .btn-lbl { display: none; }
+  .topbar-actions .btn-icon-label:not(.btn-primary) { padding: 0 9px; }
+}
+@media (max-width: 1120px) {
+  .page-heading p { display: none; }
+  .nav-item { font-size: 13px; padding: 8px 9px; gap: 6px; }
+  .nav-left { gap: 7px; }
+}
+@media (max-width: 1060px) {
+  .sidebar { width: 194px; padding: 12px 9px 0; }
+  .topbar { padding: 0 12px; gap: 8px; }
+  .page-heading h1 { font-size: 16px; }
+  .topbar-controls { gap: 5px; }
+  .topbar-group { gap: 4px; }
+  .topbar-group select {
+    max-width: 118px;
+    padding: 4px 6px;
+    font-size: 11.5px;
+    height: 30px;
+    text-overflow: ellipsis;
+  }
+  .live-status-pill { padding: 4px 8px; font-size: 11.5px; }
+  .topbar-divider { display: none; }
+  .topbar-actions { gap: 4px; }
+  .topbar-actions .btn { height: 30px; padding: 0 8px; font-size: 12px; }
+  .topbar-actions .btn-primary .btn-lbl { display: none; }
+  .topbar-actions .btn-primary { padding: 0 10px; }
+}
+@media (max-width: 820px) {
+  .page-heading { display: none; }
+  .topbar-controls { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .topbar-controls::-webkit-scrollbar { display: none; }
 }
 
 .vol-total-bar {
