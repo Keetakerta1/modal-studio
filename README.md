@@ -1,47 +1,47 @@
 # Modal Studio
 
-A native Desktop App, Local, and LAN Visual Control Center for [modal.com](https://modal.com) — built with Python 3 stdlib, `pywebview`, and the official Modal CLI.
+Desktop and local web UI for managing [modal.com](https://modal.com) workspaces using Python 3 stdlib, `pywebview`, and the Modal CLI.
 
-> **Disclaimer:** Modal Studio is an independent, unofficial open-source project and is **not** affiliated with, endorsed by, or sponsored by Modal Labs, Inc. "Modal" is a trademark of Modal Labs, Inc.
+*Unofficial project - not affiliated with or endorsed by Modal Labs, Inc.*
 
-## Features
+## What it does
 
-- **Native Desktop App (Windows, macOS `.app`, Linux):** Single-instance window with custom icon, remembered window size/position, and close confirmation when `serve` / `run` / `deploy` tasks are still active.
-- **Overview, Apps & Containers:** Real-time polling for deployed/ephemeral apps, running containers, live log streaming, and one-click stop actions.
-- **Deploy & Run + Built-in `.py` Code Editor:** Pick or drag-and-drop Python files, edit code inline with line numbers & instant syntax validation (`Ctrl+S`), run Pre-flight Checks (syntax, GPU, Volumes, Secrets), and stream live output.
-- **Volumes 2-Pane File Manager:** Inspect recursive folder & per-volume storage sizes, total workspace storage, drag-and-drop uploads, downloads, and safe type-to-confirm volume deletion.
-- **Secrets, Billing & Command Runner:** Create/delete Modal Secrets (with type-to-confirm protection), view monthly credit usage & GPU cost estimator, and run custom Modal CLI commands with saved snippets.
-- **Keyboard Shortcuts:** `Ctrl/Cmd + R` (refresh workspace), `Ctrl/Cmd + 1–8` (switch views), `/` (focus search/filter).
+- Native desktop window on Windows, macOS (`.app`), and Linux with single-instance focus, saved window size/position, and close confirmation when tasks are still running
+- Live monitoring for Apps and Containers with log streaming and stop controls
+- Deploy, Run, and Serve launcher with a built-in `.py` code editor (`Ctrl+S` save + syntax check) and pre-flight resource check
+- 2-pane Volumes file manager with recursive folder/volume sizes, drag-and-drop upload, download, and type-to-confirm deletion
+- Secrets create/delete, monthly credit & GPU cost estimator, and custom Modal CLI runner
+- Keyboard shortcuts: `Ctrl/Cmd+R` (refresh), `Ctrl/Cmd+1-8` (switch tabs), `/` (focus search)
 
-## Quick Start
+## Install & Run
 
-### Option 1: Download Standalone Release (No Python Required)
+### Prebuilt binaries
 
-Download the latest build for your OS from the **[Releases](https://github.com/Keetakerta1/modal-studio/releases)** page:
-- **Windows:** `ModalStudio.exe`
-- **macOS:** `ModalStudio-macOS.zip` → extract `ModalStudio.app` and drag to **Applications**
-- **Linux:** `ModalStudio` (`chmod +x ModalStudio && ./ModalStudio`)
+Download from [Releases](https://github.com/Keetakerta1/modal-studio/releases):
+- Windows: `ModalStudio.exe`
+- macOS: `ModalStudio-macOS.zip` (extract `ModalStudio.app` into `/Applications`)
+- Linux: `ModalStudio` (`chmod +x ModalStudio && ./ModalStudio`)
 
-> **Note on Unsigned Binaries:** Because releases are built automatically via GitHub Actions without commercial code-signing certificates, Windows SmartScreen or macOS Gatekeeper may show a warning on first launch. On Windows, click **More info → Run anyway**; on macOS, right-click `ModalStudio.app` → **Open** (or allow in *System Settings → Privacy & Security*).
+Note: Release binaries are built in GitHub Actions and are not code-signed. On first launch, Windows SmartScreen or macOS Gatekeeper may prompt you (Windows: *More info -> Run anyway*; macOS: right-click -> *Open* or allow in *System Settings -> Privacy & Security*).
 
-### Option 2: Run from Source (Python 3.10+)
+### From source (Python 3.10+)
 
 ```bash
 pip install modal pywebview
 python modal_studio.py
 ```
 
-#### Web Browser / LAN Mode
+Optional flags:
 
 ```bash
-# Local browser mode (without native desktop window)
+# Run in browser without desktop window
 python modal_studio.py --web
 
-# LAN mode (auto-generates an access token printed in the console)
+# Expose on local network (generates a random access token printed in console)
 python modal_studio.py --lan
 ```
 
-## Build Standalone Executable
+## Build locally
 
 ```bash
 pip install -r requirements-build.txt
@@ -50,14 +50,14 @@ python build_standalone.py
 
 Outputs `dist/ModalStudio.exe` (Windows), `dist/ModalStudio.app` (macOS), or `dist/ModalStudio` (Linux).
 
-## Third-Party Licenses
+## Third-party licenses
 
-Standalone binaries bundle open-source dependencies under their respective licenses:
-- **Modal Python Client (`modal`)** — Apache-2.0
-- **pywebview** — BSD-3-Clause
-- **Pillow** — MIT-CMU
-- **PyInstaller** — GPL-2.0 with Bootloader Exception
+Standalone builds bundle:
+- `modal` (Apache-2.0)
+- `pywebview` (BSD-3-Clause)
+- `Pillow` (MIT-CMU)
+- `PyInstaller` (GPL-2.0 with Bootloader Exception)
 
 ## License
 
-Released under the [MIT License](LICENSE). See [SECURITY.md](SECURITY.md) for security details.
+[MIT](LICENSE)

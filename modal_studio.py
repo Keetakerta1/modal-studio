@@ -173,12 +173,12 @@ def _confirm_close_if_busy(win) -> bool:
             MB_DEFBUTTON2 = 0x00000100
             MB_SYSTEMMODAL = 0x00001000
             IDYES = 6
-            res = user32.MessageBoxW(hwnd or 0, msg, "Modal Studio — Active Tasks Running", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SYSTEMMODAL)
+            res = user32.MessageBoxW(hwnd or 0, msg, "Modal Studio - Active Tasks Running", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SYSTEMMODAL)
             return res == IDYES
         except Exception:
             return True
     try:
-        return bool(win.create_confirmation_dialog("Modal Studio — Active Tasks Running", msg))
+        return bool(win.create_confirmation_dialog("Modal Studio - Active Tasks Running", msg))
     except Exception:
         return True
 

@@ -298,7 +298,7 @@ class TerminalBuffer {
       const ch = data[i];
       if (ch === "\x1b") {
         const rest = data.slice(i);
-        // Incomplete escape sequence at chunk boundary — hold for next chunk
+        // Incomplete escape sequence at chunk boundary - hold for next chunk
         if (rest.length === 1 || (rest[1] === "[" && !/^\x1b\[[?0-9;]*[A-Za-z]/.test(rest))) {
           if (rest.length < 24) {
             this.pendingEsc = rest;
@@ -1386,7 +1386,7 @@ function renderVolumeEntries() {
           const fMap = volFm.stats && volFm.stats.ok ? (volFm.stats.folders || {}) : null;
           const fInfo = fMap ? fMap[e.path] : null;
           if (!fInfo) return "Folder";
-          return `${fInfo.files} file(s), ${fInfo.folders} subfolder(s) — ${formatSizeSmart(fInfo.bytes)}`;
+          return `${fInfo.files} file(s), ${fInfo.folders} subfolder(s) - ${formatSizeSmart(fInfo.bytes)}`;
         })();
         return `<tr>
         <td>
@@ -2053,7 +2053,7 @@ async function refreshAll() {
 
 function openAppLogs(appId, appName) {
   openModal(
-    `📜 Live Logs — ${appName}`,
+    `📜 Live Logs - ${appName}`,
     `<div class="terminal" id="modal-logs-box" style="min-height:280px;">Connecting to log stream for ${escapeHtml(appId)}...\n</div>`,
     `<button class="btn btn-danger" onclick="closeModal()">⏹️ Close &amp; Stop Stream</button>`
   );
@@ -2081,7 +2081,7 @@ function openAppLogs(appId, appName) {
 }
 
 async function openAppInfo(appId, appName) {
-  openModal(`ℹ️ App Info — ${appName}`, `<div class="terminal">Loading app details...</div>`);
+  openModal(`ℹ️ App Info - ${appName}`, `<div class="terminal">Loading app details...</div>`);
   if (state.demoMode) {
     document.querySelector("#modal-body .terminal").textContent =
       `App ID: ${appId}\nName: ${appName}\nState: deployed\nEnvironment: ${state.env || "main"}\nFunctions: generate, healthcheck`;
@@ -2096,7 +2096,7 @@ async function openAppInfo(appId, appName) {
 }
 
 async function openAppHistory(appId, appName) {
-  openModal(`🕒 Deployment History — ${appName}`, `<div class="terminal">Loading deployment history...</div>`);
+  openModal(`🕒 Deployment History - ${appName}`, `<div class="terminal">Loading deployment history...</div>`);
   if (state.demoMode) {
     document.querySelector("#modal-body .terminal").textContent =
       `Version  Time                 User\nv12      2026-12-09 14:22     dev@workspace\nv11      2026-12-07 18:05     dev@workspace\nv10      2026-12-03 10:41     dev@workspace`;
@@ -2424,9 +2424,7 @@ async function submitCreateSecret() {
   }
 }
 
-// =========================================================================
 // Deploy & Run Multi-Session Tab Engine
-// =========================================================================
 let deploySessions = [];
 let activeDeployTabId = null;
 let deployTabUid = 0;
@@ -2538,7 +2536,7 @@ function renderActiveDeployTab() {
   const term = document.getElementById("exec-terminal");
   term.dataset.raw = tab.rawText || "";
   if (!tab.rawText) {
-    term.textContent = "Ready — pick a local Python file and click \"Run Command\" to stream live output.";
+    term.textContent = "Ready - pick a local Python file and click \"Run Command\" to stream live output.";
   } else {
     renderExecTerminal();
   }
@@ -2758,9 +2756,7 @@ document.getElementById("btn-stop-exec").addEventListener("click", async () => {
   }
 });
 
-// =========================================================================
 // Usage & Billing + GPU Cost Estimator
-// =========================================================================
 function updateGpuCostCalc() {
   const ratePerSec = parseFloat(document.getElementById("calc-gpu")?.value || "0");
   const count = Math.max(1, parseInt(document.getElementById("calc-count")?.value || "1", 10) || 1);
@@ -2814,7 +2810,7 @@ function updateGlobalBillingIndicators(spentUsd, available = true) {
 
   if (card) {
     card.className = "sidebar-credit-card" + (level ? " " + level : "");
-    card.title = `Used $${spent.toFixed(2)} of $${budget.toFixed(2)} (${pct.toFixed(1)}%) — $${remaining.toFixed(2)} remaining`;
+    card.title = `Used $${spent.toFixed(2)} of $${budget.toFixed(2)} (${pct.toFixed(1)}%) - $${remaining.toFixed(2)} remaining`;
   }
   if (cardPct) cardPct.textContent = `${pct.toFixed(1)}%`;
   if (cardLeft) cardLeft.innerHTML = `$${remaining.toFixed(2)}<small>left</small>`;
@@ -3082,7 +3078,7 @@ function runCustomCli() {
   setTerminalText(out, header);
 
   if (state.demoMode) {
-    writeStreamChunk(out, "(Demo Mode — switch off Demo Mode to run live CLI commands)\n");
+    writeStreamChunk(out, "(Demo Mode - switch off Demo Mode to run live CLI commands)\n");
     logCommand(`modal ${raw}`, true, "", "manual");
     return;
   }
@@ -3175,7 +3171,7 @@ async function exportDiagnosticLog(saveToDiskOnly = false) {
 
 function openContainerLogs(cid) {
   openModal(
-    `📜 Container Logs — ${cid}`,
+    `📜 Container Logs - ${cid}`,
     `<div class="terminal" id="modal-logs-box" style="min-height:280px;">Connecting to container logs for ${escapeHtml(cid)}...\n</div>`,
     `<button class="btn btn-danger" onclick="closeModal()">⏹️ Close &amp; Stop Stream</button>`
   );
