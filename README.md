@@ -4,6 +4,14 @@ Desktop and local web UI for managing [modal.com](https://modal.com) workspaces 
 
 *Unofficial project - not affiliated with or endorsed by Modal Labs, Inc.*
 
+## Screenshots
+
+![Deploy & Run](docs/screenshots/deploy.webp)
+
+![Modal Volumes](docs/screenshots/volumes.webp)
+
+![Usage & Billing](docs/screenshots/billing.webp)
+
 ## What it does
 
 - Native desktop window on Windows, macOS (`.app`), and Linux with single-instance focus, saved window size/position, and close confirmation when tasks are still running
