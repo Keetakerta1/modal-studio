@@ -727,6 +727,7 @@ function closeModal() {
     state.activeStream.close();
     state.activeStream = null;
   }
+  document.querySelector(".modal-box")?.classList.remove("wide-editor");
   document.getElementById("modal-backdrop").classList.remove("open");
 }
 
@@ -3632,3 +3633,168 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
+
+let _pyEditorState = { path: "", original: "", dirty: false };
+
+function _updateCodeGutter(ta, gutter, metaEl) {
+  if (!ta || !gutter) return;
+  const lines = ta.value.split("\n").length;
+  let nums = "";
+  for (let i = 1; i <= lines; i++) nums += i + "\n";
+  gutter.textContent = nums;
+  gutter.scrollTop = ta.scrollTop;
+  if (metaEl) {
+    const pos = ta.selectionStart || 0;
+    const before = ta.value.slice(0, pos);
+    const curLine = before.split("\n").length;
+    const curCol = pos - before.lastIndexOf("\n");
+    metaEl.textContent = `Ln ${curLine}, Col ${curCol} • ${lines} lines • UTF-8 • Ctrl+S to save`;
+  }
+}
+
+function _setEditorDirtyBadge(dirty, syntaxMsg = "", syntaxOk = true) {
+  const badge = document.getElementById("py-editor-badge");
+  if (!badge) return;
+  if (!syntaxOk && syntaxMsg) {
+    badge.className = "badge badge-red";
+    badge.textContent = `⚠ ${syntaxMsg}`;
+  } else if (dirty) {
+    badge.className = "badge badge-amber";
+    badge.textContent = "● Unsaved changes";
+  } else {
+    badge.className = "badge badge-green";
+    badge.textContent = "✓ Saved";
+  }
+}
+
+function closePyEditorSafe() {
+  if (_pyEditorState.dirty) {
+    if (!confirm("You have unsaved changes. Discard and close?")) return;
+  }
+  _pyEditorState = { path: "", original: "", dirty: false };
+  closeModal();
+}
+
+async function openExternalPyFile(filePath) {
+  const target = (filePath || document.getElementById("exec-target")?.value || "").trim();
+  if (!target) return toast("Select a Python file first", "err");
+  if (state.demoMode) return toast("External editor disabled in Demo Mode", "err");
+  const res = await api("/api/fs/open-external", {
+    method: "POST",
+    body: JSON.stringify({ path: target }),
+  });
+  if (res.ok) toast("Opened in system editor", "ok");
+  else toast(res.error || "Could not open external editor", "err");
+}
+
+async function openPyEditor() {
+  const rawTarget = (document.getElementById("exec-target")?.value || "").trim();
+  if (!rawTarget) return toast("Select a Python file first", "err");
+  let fileData;
+  if (state.demoMode) {
+    fileData = {
+      ok: true,
+      path: rawTarget,
+      name: rawTarget.split(/[\\/]/).pop() || "demo_app.py",
+      content: `import modal\n\napp = modal.App("demo-app")\n\n@app.function(gpu="L40S")\ndef run():\n    print("Hello from Modal Studio Demo!")\n`,
+    };
+  } else {
+    fileData = await api("/api/fs/read?path=" + encodeURIComponent(rawTarget));
+    if (!fileData.ok) return toast(fileData.error || "Could not read file", "err");
+  }
+  _pyEditorState = { path: fileData.path, original: fileData.content, dirty: false };
+  document.querySelector(".modal-box")?.classList.add("wide-editor");
+  openModal(
+    `✏️ Edit: ${fileData.name}`,
+    `<div class="code-editor-toolbar">
+      <div class="code-editor-path" title="${escapeHtml(fileData.path)}">${escapeHtml(fileData.path)}</div>
+      <div class="actions-row">
+        <span class="badge badge-green" id="py-editor-badge">✓ Loaded</span>
+        <button class="btn btn-sm" type="button" onclick="openExternalPyFile(${escapeHtml(JSON.stringify(fileData.path))})" title="Open in system default editor">↗️ External</button>
+      </div>
+    </div>
+    <div class="code-editor-shell">
+      <div class="code-gutter" id="py-editor-gutter">1</div>
+      <textarea class="code-textarea" id="py-editor-textarea" spellcheck="false" wrap="off"></textarea>
+    </div>
+    <div class="code-editor-meta">
+      <span id="py-editor-cursor">Ln 1, Col 1</span>
+      <span id="py-editor-syntax-hint"></span>
+    </div>`,
+    `<button class="btn" type="button" onclick="closePyEditorSafe()">Cancel</button>
+     <button class="btn" type="button" id="btn-py-save">💾 Save</button>
+     <button class="btn btn-primary" type="button" id="btn-py-save-close">💾 Save &amp; Close</button>`
+  );
+  const ta = document.getElementById("py-editor-textarea");
+  const gutter = document.getElementById("py-editor-gutter");
+  const cursorEl = document.getElementById("py-editor-cursor");
+  if (!ta) return;
+  ta.value = fileData.content;
+  _updateCodeGutter(ta, gutter, cursorEl);
+  ta.focus();
+  ta.addEventListener("scroll", () => { if (gutter) gutter.scrollTop = ta.scrollTop; });
+  ta.addEventListener("input", () => {
+    _pyEditorState.dirty = ta.value !== _pyEditorState.original;
+    _setEditorDirtyBadge(_pyEditorState.dirty);
+    _updateCodeGutter(ta, gutter, cursorEl);
+  });
+  ta.addEventListener("keyup", () => _updateCodeGutter(ta, gutter, cursorEl));
+  ta.addEventListener("click", () => _updateCodeGutter(ta, gutter, cursorEl));
+  ta.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      savePyEditor(false);
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      ta.value = ta.value.slice(0, start) + "    " + ta.value.slice(end);
+      ta.selectionStart = ta.selectionEnd = start + 4;
+      _pyEditorState.dirty = ta.value !== _pyEditorState.original;
+      _setEditorDirtyBadge(_pyEditorState.dirty);
+      _updateCodeGutter(ta, gutter, cursorEl);
+    }
+  });
+  document.getElementById("btn-py-save")?.addEventListener("click", () => savePyEditor(false));
+  document.getElementById("btn-py-save-close")?.addEventListener("click", () => savePyEditor(true));
+}
+
+async function savePyEditor(closeAfter = false) {
+  const ta = document.getElementById("py-editor-textarea");
+  if (!ta || !_pyEditorState.path) return;
+  const content = ta.value;
+  if (state.demoMode) {
+    _pyEditorState.original = content;
+    _pyEditorState.dirty = false;
+    _setEditorDirtyBadge(false);
+    toast("Saved (Demo Mode)", "ok");
+    if (closeAfter) closeModal();
+    return;
+  }
+  const saveBtn = document.getElementById("btn-py-save");
+  const saveCloseBtn = document.getElementById("btn-py-save-close");
+  if (saveBtn) saveBtn.disabled = true;
+  if (saveCloseBtn) saveCloseBtn.disabled = true;
+  const res = await api("/api/fs/write", {
+    method: "POST",
+    body: JSON.stringify({ path: _pyEditorState.path, content }),
+  });
+  if (saveBtn) saveBtn.disabled = false;
+  if (saveCloseBtn) saveCloseBtn.disabled = false;
+  if (!res.ok) return toast(res.error || "Failed to save file", "err");
+  _pyEditorState.original = content;
+  _pyEditorState.dirty = false;
+  if (res.syntax_ok === false) {
+    _setEditorDirtyBadge(false, res.syntax_error || "Syntax error", false);
+    toast(`Saved with syntax error: ${res.syntax_error}`, "err");
+  } else {
+    _setEditorDirtyBadge(false, "", true);
+    toast("File saved & syntax OK", "ok");
+    if (closeAfter) closeModal();
+  }
+  runPreflightCheck();
+}
+
+document.getElementById("btn-edit-py")?.addEventListener("click", openPyEditor);

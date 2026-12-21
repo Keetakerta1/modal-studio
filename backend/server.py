@@ -6,6 +6,7 @@ import hmac
 from http.cookies import SimpleCookie
 import json
 import os
+import sys
 import re
 import shlex
 import signal
@@ -494,6 +495,34 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
                 "total_files": total_files,
                 "volumes": results,
             })
+            return
+
+        if path == "/api/fs/read":
+            raw_p = (qs.get("path", [""])[0] or "").strip().strip('"').strip("'")
+            file_part = raw_p.split("::")[0].strip()
+            if not file_part:
+                self._send_json({"ok": False, "error": "File path is required."}, HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                target = Path(file_part).expanduser().resolve()
+                if not target.exists() or not target.is_file():
+                    self._send_json({"ok": False, "error": f"File not found: {file_part}"}, HTTPStatus.NOT_FOUND)
+                    return
+                size = target.stat().st_size
+                if size > 2 * 1024 * 1024:
+                    self._send_json({"ok": False, "error": "File is larger than 2 MB limit for inline editing."}, HTTPStatus.BAD_REQUEST)
+                    return
+                content = target.read_text(encoding="utf-8", errors="replace")
+                self._send_json({
+                    "ok": True,
+                    "path": str(target),
+                    "name": target.name,
+                    "content": content,
+                    "size": size,
+                    "lines": content.count("\n") + 1,
+                })
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return
 
         if path == "/api/fs/browse":
@@ -998,6 +1027,62 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         if path == "/api/preflight":
             target = str(body.get("target", "")).strip()
             self._send_json(inspect_modal_python_file(target, env_name=env_name))
+            return
+
+        if path == "/api/fs/write":
+            raw_p = str(body.get("path", "")).strip().strip('"').strip("'")
+            content = body.get("content")
+            file_part = raw_p.split("::")[0].strip()
+            if not file_part or not isinstance(content, str):
+                self._send_json({"ok": False, "error": "Valid file path and text content are required."}, HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                target = Path(file_part).expanduser().resolve()
+                if not target.parent.exists():
+                    self._send_json({"ok": False, "error": f"Parent directory does not exist: {target.parent}"}, HTTPStatus.BAD_REQUEST)
+                    return
+                target.write_text(content, encoding="utf-8", newline="\n")
+                syntax_ok = True
+                syntax_error = ""
+                if target.suffix.lower() == ".py":
+                    try:
+                        compile(content, str(target), "exec")
+                    except SyntaxError as se:
+                        syntax_ok = False
+                        syntax_error = f"Line {se.lineno}: {se.msg}"
+                append_log("FS_WRITE", f"Saved {target} ({len(content)} chars, syntax_ok={syntax_ok})")
+                self._send_json({
+                    "ok": True,
+                    "path": str(target),
+                    "size": target.stat().st_size,
+                    "lines": content.count("\n") + 1,
+                    "syntax_ok": syntax_ok,
+                    "syntax_error": syntax_error,
+                })
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            return
+
+        if path == "/api/fs/open-external":
+            raw_p = str(body.get("path", "")).strip().strip('"').strip("'")
+            file_part = raw_p.split("::")[0].strip()
+            if not file_part:
+                self._send_json({"ok": False, "error": "File path is required."}, HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                target = Path(file_part).expanduser().resolve()
+                if not target.exists():
+                    self._send_json({"ok": False, "error": f"File not found: {file_part}"}, HTTPStatus.NOT_FOUND)
+                    return
+                if os.name == "nt":
+                    os.startfile(str(target))
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    subprocess.Popen(["xdg-open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self._send_json({"ok": True, "path": str(target)})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return
 
         if path == "/api/logs/save":
