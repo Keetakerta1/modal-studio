@@ -53,9 +53,9 @@ Desktop and local web UI for managing [modal.com](https://modal.com) workspaces 
 ### Prebuilt binaries
 
 Download from [Releases](https://github.com/Keetakerta1/modal-studio/releases):
-- Windows: `ModalStudio.exe`
-- macOS: `ModalStudio-macOS.zip` (extract `ModalStudio.app` into `/Applications`)
-- Linux: `ModalStudio` (`chmod +x ModalStudio && ./ModalStudio`)
+- Windows: `ModalStudio-<version>-Windows-x64.exe`
+- macOS (Apple Silicon): `ModalStudio-<version>-macOS-arm64.zip` (extract `ModalStudio.app` into `/Applications`)
+- Linux: `ModalStudio-<version>-Linux-x64` (`chmod +x ModalStudio-<version>-Linux-x64 && ./ModalStudio-<version>-Linux-x64`)
 
 Note: Release binaries are built in GitHub Actions and are not code-signed. On first launch, Windows SmartScreen or macOS Gatekeeper may prompt you (Windows: *More info -> Run anyway*; macOS: right-click -> *Open* or allow in *System Settings -> Privacy & Security*).
 
