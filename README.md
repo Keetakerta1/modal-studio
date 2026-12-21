@@ -6,6 +6,12 @@ Desktop and local web UI for managing [modal.com](https://modal.com) workspaces 
 
 ## Screenshots
 
+*All screenshots below are captured in Demo Mode.*
+
+![Overview](docs/screenshots/overview.webp)
+
+![Modal Apps](docs/screenshots/apps.webp)
+
 ![Deploy & Run](docs/screenshots/deploy.webp)
 
 ![Modal Volumes](docs/screenshots/volumes.webp)
