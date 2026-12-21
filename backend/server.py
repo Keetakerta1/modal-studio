@@ -219,6 +219,24 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _check_host_and_origin(self, require_same_origin: bool = False) -> bool:
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if not RUNTIME_INFO.get("lan") and host_hdr:
+            # Strip port (handle IPv6 [::1]:port and host:port)
+            if host_hdr.startswith("["):
+                hostname = host_hdr.split("]")[0].lstrip("[")
+            else:
+                hostname = host_hdr.split(":")[0]
+            if hostname not in ("127.0.0.1", "localhost", "::1"):
+                return False
+        if require_same_origin:
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin and host_hdr:
+                parsed_o = urllib.parse.urlparse(origin)
+                if parsed_o.netloc.lower() != host_hdr:
+                    return False
+        return True
+
     def _check_auth(self, qs: Optional[Dict[str, List[str]]] = None) -> bool:
         token = str(RUNTIME_INFO.get("auth_token") or "").strip()
         if not token:
@@ -371,6 +389,10 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
 
         if path == "/favicon.ico":
             self._send_static_file(WEB_DIR / "favicon.ico", "image/x-icon")
+            return
+
+        if not self._check_host_and_origin(require_same_origin=False):
+            self._send_json({"ok": False, "error": "Forbidden: invalid Host header."}, HTTPStatus.FORBIDDEN)
             return
 
         if path.startswith("/api/") and not self._check_auth(qs):
@@ -798,6 +820,9 @@ class ModalStudioHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs_post = urllib.parse.parse_qs(parsed.query)
+        if not self._check_host_and_origin(require_same_origin=True):
+            self._send_json({"ok": False, "error": "Forbidden: invalid Host or Origin header."}, HTTPStatus.FORBIDDEN)
+            return
         if path.startswith("/api/") and not self._check_auth(qs_post):
             self._send_json({"ok": False, "error": "Unauthorized: LAN access token required."}, HTTPStatus.UNAUTHORIZED)
             return
