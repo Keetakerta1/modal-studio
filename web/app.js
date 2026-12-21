@@ -3726,6 +3726,8 @@ async function openPyEditor() {
   const cursorEl = document.getElementById("py-editor-cursor");
   if (!ta) return;
   ta.value = fileData.content;
+  ta.setSelectionRange(0, 0);
+  ta.scrollTop = 0;
   _updateCodeGutter(ta, gutter, cursorEl);
   ta.focus();
   ta.addEventListener("scroll", () => { if (gutter) gutter.scrollTop = ta.scrollTop; });

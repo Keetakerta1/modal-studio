@@ -1817,9 +1817,10 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
 .modal-box.wide-editor {
   max-width: 980px;
   width: 92vw;
+  height: 84vh;
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
-  max-height: 88vh;
 }
 .modal-box.wide-editor .modal-body {
   padding: 14px 16px;
@@ -1851,9 +1852,9 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
 }
 .code-editor-shell {
   display: flex;
-  flex: 1;
+  align-items: stretch;
+  flex: 1 1 0;
   min-height: 360px;
-  height: 58vh;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
   background: #070b0f;
@@ -1862,7 +1863,8 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
 .code-gutter {
   width: 50px;
   flex-shrink: 0;
-  padding: 12px 8px 12px 6px;
+  align-self: stretch;
+  padding: 12px 8px 28px 6px;
   background: #0b1016;
   border-right: 1px solid var(--border);
   color: var(--text-muted);
@@ -1875,9 +1877,11 @@ tr:hover td { background: rgba(255, 255, 255, 0.02); }
   white-space: pre;
 }
 .code-textarea {
-  flex: 1;
-  width: 100%;
-  height: 100%;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+  height: auto;
   resize: none;
   border: none !important;
   border-radius: 0 !important;
