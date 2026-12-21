@@ -6,17 +6,38 @@ Desktop and local web UI for managing [modal.com](https://modal.com) workspaces 
 
 ## Screenshots
 
-*All screenshots below are captured in Demo Mode.*
+*All screenshots below are captured in Demo Mode. Click any image to view full size.*
 
-![Overview](docs/screenshots/overview.webp)
+<p align="center">
+  <img src="docs/screenshots/overview.webp" alt="Modal Studio Overview" width="100%" />
+</p>
 
-![Modal Apps](docs/screenshots/apps.webp)
-
-![Deploy & Run](docs/screenshots/deploy.webp)
-
-![Modal Volumes](docs/screenshots/volumes.webp)
-
-![Usage & Billing](docs/screenshots/billing.webp)
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/apps.webp" alt="Modal Apps" />
+      <br />
+      <sub><b>Modal Apps</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/deploy.webp" alt="Deploy & Run" />
+      <br />
+      <sub><b>Deploy &amp; Run</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/volumes.webp" alt="Modal Volumes" />
+      <br />
+      <sub><b>Modal Volumes</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/billing.webp" alt="Usage & Billing" />
+      <br />
+      <sub><b>Usage &amp; Billing</b></sub>
+    </td>
+  </tr>
+</table>
 
 ## What it does
 
